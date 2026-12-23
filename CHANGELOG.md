@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 — unreleased (on edge for testing)
+## 0.2.1 — 2026-12-23 (Charmhub revision 29, image resource revision 26)
 
 - **Installer: COS Lite from stable channels.** The lab installer now deploys COS Lite with Canonical's released
   deployment module (tag `tf-cos-lite-3.1.4`, risk `stable`), not its development branch on edge channels.
