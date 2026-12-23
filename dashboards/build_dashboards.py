@@ -292,7 +292,7 @@ def fault() -> D:
                                {"color": "green", "value": None}, {"color": "orange", "value": 1}]}}]}])
     d.panel("logs", "Alarm data problems found (Loki)",
             [lq('{juju_application=~".+"} |= "smo_observability.events" | json | event="source.alarm_data_problem" '
-                '| source=~"($source)(-.*)?" | line_format "{{.source}}  {{.problem}}  {{.alarm_ids}}  {{.detail}}"')],
+                '| source=~"($source)(-.*)?" | line_format "{{.source}}  {{.problem}}  alarm IDs: {{.alarm_ids}}  {{.missing_from}}  {{.detail}}"')],
             w=14, h=7, ds=LOKI, options={"showTime": True, "wrapLogMessage": True, "sortOrder": "Descending"},
             description="Each problem when first found, with the alarm IDs involved, for comparing with the "
             "management system's own alarm list.")

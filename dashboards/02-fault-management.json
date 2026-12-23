@@ -768,7 +768,7 @@
       },
       "targets": [
         {
-          "expr": "{juju_application=~\".+\"} |= \"smo_observability.events\" | json | event=\"source.alarm_data_problem\" | source=~\"($source)(-.*)?\" | line_format \"{{.source}}  {{.problem}}  {{.alarm_ids}}  {{.detail}}\"",
+          "expr": "{juju_application=~\".+\"} |= \"smo_observability.events\" | json | event=\"source.alarm_data_problem\" | source=~\"($source)(-.*)?\" | line_format \"{{.source}}  {{.problem}}  alarm IDs: {{.alarm_ids}}  {{.missing_from}}  {{.detail}}\"",
           "queryType": "range",
           "datasource": {
             "type": "loki",

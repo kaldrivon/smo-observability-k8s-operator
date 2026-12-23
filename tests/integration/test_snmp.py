@@ -308,7 +308,7 @@ async def test_nothing_from_one_interface_is_merged_and_its_faults_are_reported(
     assert p[("lab", "repeated_alarm_id")] == 1 and p[("lab", "same_fault_several_ids")] == 1
     assert p[("lab", "interfaces_disagree")] == 0
     found = {kw["problem"]: kw["alarm_ids"] for n, kw in seen if n == "source.alarm_data_problem"}
-    assert found == {"repeated_alarm_id": ["1"], "same_fault_several_ids": [["1", "2"]]}
+    assert found == {"repeated_alarm_id": "1", "same_fault_several_ids": "1 + 2"}   # text: Loki's json keeps it
     rt._check_alarm_data(rt.alarms)                                        # reported once, not on every read
     assert len([n for n, _ in seen if n == "source.alarm_data_problem"]) == 2
     # a second interface reports alarm 1 with another severity: still one row, the disagreement counted

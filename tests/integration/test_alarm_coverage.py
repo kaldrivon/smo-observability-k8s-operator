@@ -36,7 +36,7 @@ async def test_an_alarm_missing_from_one_full_interface_is_reported_after_the_gr
     rt._check_coverage()
     assert [(k[0], src) for k, src in rt.missing_on_interface] == [("2", "lab-r1"), ("3", "lab")]
     ev = rt.sink.events("source.alarm_data_problem")
-    assert {(e["missing_from"], tuple(e["alarm_ids"])) for e in ev} == {("lab-r1", ("2",)), ("lab", ("3",))}
+    assert {(e["missing_from"], e["alarm_ids"]) for e in ev} == {("lab-r1", "2"), ("lab", "3")}
     rt._check_coverage()                                            # reported once
     assert len(rt.sink.events("source.alarm_data_problem")) == 2
     p = {(l["source"], l["problem"]): v for l, v in samples(rt, "smo_alarm_data_problems")}

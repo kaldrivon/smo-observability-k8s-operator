@@ -175,7 +175,8 @@ class Runtime:
             by_store.setdefault(src, []).append(aid)
         for src, ids in by_store.items():
             self.events.emit("source.alarm_data_problem", level="warning", source=self.settings.source.id,
-                             problem="missing_on_interface", missing_from=src, alarm_ids=sorted(ids)[:20],
+                             problem="missing_on_interface", missing_from=src,
+                             alarm_ids=", ".join(sorted(ids)[:20]),
                              detail="active on another interface that holds every alarm, missing from this one "
                                     f"for {COVERAGE_GRACE_S} s or more")
 
@@ -191,7 +192,8 @@ class Runtime:
                           "one fault (same object, type, probable cause and specific problem) active under "
                           "several alarm IDs")
                 self.events.emit("source.alarm_data_problem", level="warning", source=st.source, problem=problem,
-                                 alarm_ids=[list(i) if isinstance(i, tuple) else i for i in ids][:20], detail=detail)
+                                 alarm_ids="; ".join(" + ".join(i) if isinstance(i, tuple) else i for i in ids[:20]),
+                                 detail=detail)
             self._data_problems[key] = ids
 
     def _ok(self, iface: str) -> None:
