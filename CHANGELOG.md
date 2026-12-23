@@ -28,6 +28,9 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- **O-Cloud alarms grouped by O-Cloud.** An alarm on an O-Cloud resource (`OCloud=<name>,Resource=<id>`) counts
+  under its O-Cloud in the `nf` label, like an NF's objects count under the NF. Where the inventory has no name for
+  the NF, the Active alarms table shows the last part of the DN (`DEMO-OCLOUD` for `OCloud=DEMO-OCLOUD`).
 - **Active alarms listed, each once.** Dashboard 02 has an Active alarms table: one row per alarm with NF name (from
   the inventory), network function DN, managed object, severity, specific problem, probable cause, type,
   acknowledgement and raise time. An alarm read through several interfaces of the same system (the alarm list and

@@ -102,3 +102,14 @@ def test_change_already_applied_by_list_read_is_late():
     assert ev == []
     assert s.notify(*n("1", "notifyChangedAlarm", T0 + timedelta(seconds=9), perceivedSeverity="MINOR")) == "accepted"
     assert ev == [("changed", "1", "notification")]
+
+
+def test_ocloud_resources_group_under_their_ocloud():
+    from smo_observability.models.alarm import display_name
+    assert managed_element("OCloud=DEMO-OCLOUD,Resource=edge-sw-1") == "OCloud=DEMO-OCLOUD"
+    assert managed_element("SubNetwork=DEMO,OCloud=EDGE,Resource=r1") == "SubNetwork=DEMO,OCloud=EDGE"
+    assert managed_element("SubNetwork=DEMO,MeContext=O-CU-UP,ManagedElement=1,GNBCUUPFunction=1") == \
+        "SubNetwork=DEMO,MeContext=O-CU-UP,ManagedElement=1"
+    assert display_name("OCloud=DEMO-OCLOUD") == "DEMO-OCLOUD"
+    assert display_name("MiniSMO=1") == "MiniSMO=1"
+    assert display_name("SubNetwork=DEMO,MeContext=O-DU") == "O-DU"

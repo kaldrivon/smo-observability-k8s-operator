@@ -26,15 +26,25 @@ def parse_time(v) -> Optional[datetime]:
 
 def managed_element(dn: str) -> str:
     """The DN up to and including the ManagedElement RDN; without one, up to the MeContext RDN (the TS 32.300
-    container for one element, used in place of ManagedElement by many systems); else the whole DN.
+    container for one element, used in place of ManagedElement by many systems); without either, up to the OCloud
+    RDN (an O-RAN O-Cloud: its resources are grouped under the O-Cloud); else the whole DN.
 
     This is the `nf` label: it is bounded by the number of managed elements, unlike full object DNs."""
     parts = [p.strip() for p in (dn or "").split(",") if p.strip()]
-    for key in ("ManagedElement=", "MeContext="):
+    for key in ("ManagedElement=", "MeContext=", "OCloud="):
         for i, p in enumerate(parts):
             if p.startswith(key):
                 return ",".join(parts[: i + 1])
     return ",".join(parts) or "unknown"
+
+
+
+def display_name(nf: str) -> str:
+    """A readable name for an `nf` the inventory does not know: the value of its last RDN (OCloud=EDGE-1 → EDGE-1),
+    or the whole DN when that value is only a number (MiniSMO=1 stays MiniSMO=1)."""
+    last = (nf or "").rsplit(",", 1)[-1]
+    value = last.split("=", 1)[-1].strip()
+    return nf if not value or value.isdigit() else value
 
 
 @dataclass

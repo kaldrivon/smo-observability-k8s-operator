@@ -14,7 +14,7 @@ from prometheus_client.core import GaugeMetricFamily
 from prometheus_client.registry import Collector
 
 from .. import __version__
-from ..models.alarm import SEVERITIES
+from ..models.alarm import SEVERITIES, display_name
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
@@ -271,7 +271,7 @@ class StateCollector(Collector):
         def cut(v) -> str:
             return str(v or "")[:200]
         for a, srcs in rows[:limit]:
-            info.add_metric([system, ", ".join(sorted(set(srcs))), cut(a.alarm_id), cut(a.nf), cut(names.get(a.nf, "")),
+            info.add_metric([system, ", ".join(sorted(set(srcs))), cut(a.alarm_id), cut(a.nf), cut(names.get(a.nf) or display_name(a.nf)),
                              cut(a.object_instance), a.severity, cut(a.specific_problem), cut(a.probable_cause),
                              cut(a.alarm_type), cut(a.ack_state)],
                             a.raised.timestamp() if a.raised else 0)
