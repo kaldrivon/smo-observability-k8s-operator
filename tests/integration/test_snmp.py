@@ -246,3 +246,22 @@ async def test_interfaces_not_set_up_are_marked_not_configured(runtime_factory):
     conf = {l["interface"]: v for l, v in samples(rt, "smo_interface_configured")}
     assert conf["snmp-fm-notifications"] == 0 and conf["3gpp-fault-mns"] == 1
     await rt.client.aclose()
+
+
+async def test_active_alarms_are_listed_one_by_one_and_bounded(runtime_factory, snmp_files):
+    """Dashboard 02's Active alarms table: one series per alarm, most severe first, capped."""
+    from smo_observability.configuration.settings import SnmpMapping
+    rt = runtime_factory(snmp={"enabled": True, "port": free_port(), "host": "127.0.0.1",
+                               "v2c_community_file": str(snmp_files / "community")},
+                         cardinality={"max_alarm_series": 2})
+    rt.settings.snmp.mapping = SnmpMapping.model_validate(
+        {"raise_notifications": [f"{ENT}.2.0.1"], "fields": {"alarm_id": f"{ENT}.1.1", "severity": f"{ENT}.1.3",
+                                                             "managed_object": f"{ENT}.1.2"}})
+    for aid, sev in (("a", 5), ("b", 3), ("c", 4)):
+        rt.on_snmp("192.0.2.1", [(SNMP_TRAP_OID, f"{ENT}.2.0.1"), (f"{ENT}.1.1.0", aid.encode()),
+                                 (f"{ENT}.1.2.0", b"SubNetwork=1,ManagedElement=x"), (f"{ENT}.1.3.0", sev)])
+    listed = samples(rt, "smo_alarm_active_raised_timestamp_seconds")
+    assert sorted(l["severity"] for l, _ in listed) == ["CRITICAL", "MAJOR"]          # MINOR left out
+    assert listed[0][0]["nf"] == "SubNetwork=1,ManagedElement=x" and listed[0][1] > 0
+    assert [v for l, v in samples(rt, "smo_alarm_active_not_listed") if l["source"] == "lab-snmp"] == [1]
+    await rt.client.aclose()

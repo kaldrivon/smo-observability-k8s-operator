@@ -6,6 +6,8 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
+| `smo_alarm_active_not_listed` | gauge | source | Active alarms left out of smo_alarm_active_raised_timestamp_seconds (over cardinality.max_alarm_series) |
+| `smo_alarm_active_raised_timestamp_seconds` | gauge | ack_state, alarm_id, alarm_type, nf, object, probable_cause, severity, source, specific_problem | One active alarm (labels describe it; value: raise time, 0 when not known). At most cardinality.max_alarm_series |
 | `smo_alarm_count_reported` | gauge | severity, source | Alarm counts as the producer reports them (FaultMnS alarmCount), for cross-checking |
 | `smo_alarm_events_total` | counter | event, reason, source | Alarm lifecycle events seen by the connector |
 | `smo_alarm_last_reconcile_timestamp_seconds` | gauge | source | Last successful full alarm-list sync |

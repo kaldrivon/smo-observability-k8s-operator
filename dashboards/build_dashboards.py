@@ -216,9 +216,10 @@ def overview() -> D:
 
 # ---------------------------------------------------------------------------------------------- 02 fault mgmt
 def fault() -> D:
-    d = D("02", "Active alarms from the 3GPP TS 28.532 Fault Supervision MnS (alarm list + notifications), "
-          "reconciled by the connector. Alarm lifecycle details come from Loki events (alarm.new / changed / "
-          "acknowledged / cleared). The connector never acknowledges or clears alarms.",
+    d = D("02", "Active alarms from the management system (3GPP Fault Supervision MnS or TS 28.111 alarm list, "
+          "TMF642, and when turned on R1, VES and SNMP), reconciled by the connector: counts, the list of active "
+          "alarms, and their lifecycle from Loki events (alarm.new / changed / acknowledged / cleared). The "
+          "connector never acknowledges or clears alarms.",
           DS_VARS + [SOURCE, NF, SEV_VAR], refresh="30s")
     d.row("Now")
     d.panel("bargauge", "Active alarms by severity",
@@ -233,6 +234,31 @@ def fault() -> D:
     d.panel("stat", "Oldest active alarm", [q('time() - min(smo_alarm_oldest_active_raised_timestamp_seconds{source=~"$source",severity=~"$severity"})')],
             w=8, h=7, unit="s", description="Age of the oldest active alarm in the selection.",
             options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
+    d.row("Active alarms")
+    hide = {k: True for k in ("Time", "__name__", "instance", "job", "juju_application", "juju_charm", "juju_model",
+                              "juju_model_uuid", "juju_unit")}
+    d.panel("table", "Active alarms", [inst('smo_alarm_active_raised_timestamp_seconds{source=~"$source",nf=~"$nf",'
+                                            'severity=~"$severity"} * 1000')],
+            w=24, h=12, description="One row per active alarm, most severe first (at most cardinality.max_alarm_series; "
+            "smo_alarm_active_not_listed counts the rest). Raised: as the management system gave it. Read only: "
+            "acknowledge or clear at the management system.",
+            transformations=[{"id": "organize", "options": {
+                "excludeByName": hide,
+                "indexByName": {"severity": 0, "nf": 1, "object": 2, "specific_problem": 3, "probable_cause": 4,
+                                "alarm_type": 5, "ack_state": 6, "Value": 7, "source": 8, "alarm_id": 9},
+                "renameByName": {"severity": "Severity", "nf": "Network function", "object": "Managed object",
+                                 "specific_problem": "Specific problem", "probable_cause": "Probable cause",
+                                 "alarm_type": "Type", "ack_state": "Acknowledged", "Value": "Raised",
+                                 "source": "Source", "alarm_id": "Alarm ID"}}}],
+            overrides=[{"matcher": {"id": "byName", "options": "Raised"}, "properties": [
+                           {"id": "unit", "value": "dateTimeAsIso"},
+                           {"id": "mappings", "value": [{"type": "value", "options": {"0": {"text": "not given"}}}]}]},
+                       {"matcher": {"id": "byName", "options": "Severity"}, "properties": [
+                           {"id": "custom.cellOptions", "value": {"type": "color-text"}},
+                           {"id": "mappings", "value": [{"type": "value", "options": {
+                               s: {"text": s, "color": c} for s, c in SEV}}]}]}],
+            options={"sortBy": [{"displayName": "Raised", "desc": True}], "footer": {"show": True,
+                     "reducer": ["count"], "fields": ["Severity"], "countRows": True}})
     d.row("Per network function")
     d.panel("table", "Active alarms per network function",
             [inst('sum by (nf, severity) (smo_alarms_active_by_nf{source=~"$source",nf=~"$nf",severity=~"$severity"})')],

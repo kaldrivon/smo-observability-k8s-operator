@@ -28,6 +28,10 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- **Active alarms listed.** Dashboard 02 has an Active alarms table: one row per alarm with network function,
+  managed object, severity, specific problem, probable cause, type, acknowledgement and raise time, filtered by
+  source, NF and severity. New metric `smo_alarm_active_raised_timestamp_seconds` (bounded by `max-alarm-series`,
+  default 1000, most severe and newest first; `smo_alarm_active_not_listed` counts the rest).
 - **Mapping drafted from MIB files.** `smo-observability snmp-draft-mapping` (charm action `draft-snmp-mapping`)
   reads a sender's MIB modules offline (SMIv2, and SMIv1 TRAP-TYPE with RFC 3584 OIDs) and proposes the mapping:
   OIDs resolved across the modules, notifications classified by name, fields picked by name and syntax, severity

@@ -135,7 +135,7 @@ lists all of them with descriptions; [CONFIGURATION](https://github.com/kaldrivo
   (key `snmp-community`), `snmp-port` (UDP, default 1162), `snmp-mapping` (YAML describing the sender's MIB; empty
   uses IETF RFC 3877; the `draft-snmp-mapping` action drafts it from the sender's MIB files). Works without
   `smo-url` too: then the charm is an SNMP alarm receiver only
-- Fewer series: `measurement-allowlist`, `max-pm-series`, `pm-per-object`
+- Fewer series: `measurement-allowlist`, `max-pm-series`, `pm-per-object`, `max-alarm-series`
 - Reach the system through the model's web proxy: `use-juju-proxy=true` (the model's `juju-https-proxy` and `juju-no-proxy`)
 - Active-standby: `ha-mode=kubernetes-lease`, deployed with `--trust`, `juju add-unit`
 

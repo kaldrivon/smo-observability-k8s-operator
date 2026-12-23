@@ -138,7 +138,7 @@ class StateCollector(Collector):
             if store.last_sync:
                 sync.add_metric([store.source], store.last_sync.timestamp())
         yield from (active, unack, oldest, by_nf, sync)
-
+        yield from self._alarm_list(rt)
         reported = GaugeMetricFamily("smo_alarm_count_reported", "Alarm counts as the producer reports them "
                                      "(FaultMnS alarmCount), for cross-checking", labels=["source", "severity"])
         for s, n in (rt.alarm_count_reported or {}).items():
@@ -216,3 +216,34 @@ class StateCollector(Collector):
                 if t.achieved is not None:
                     tv.add_metric([src, st.intent, t.expectation, t.target], t.achieved)
         yield from (fi, ti, tv)
+
+    @staticmethod
+    def _alarm_list(rt) -> Iterable:
+        """One series per active alarm (bounded), so Grafana can list them. Value: raise time (0 if unknown)."""
+        limit = rt.settings.cardinality.max_alarm_series
+        if not limit:
+            return
+        rank = {"CRITICAL": 0, "MAJOR": 1, "MINOR": 2, "WARNING": 3, "INDETERMINATE": 4}
+        info = GaugeMetricFamily("smo_alarm_active_raised_timestamp_seconds", "One active alarm (labels describe it; "
+                                 "value: raise time, 0 when not known). At most cardinality.max_alarm_series",
+                                 labels=["source", "alarm_id", "nf", "object", "severity", "specific_problem",
+                                         "probable_cause", "alarm_type", "ack_state"])
+        dropped = GaugeMetricFamily("smo_alarm_active_not_listed", "Active alarms left out of "
+                                    "smo_alarm_active_raised_timestamp_seconds (over cardinality.max_alarm_series)",
+                                    labels=["source"])
+        alarms = [a for st in rt.alarm_stores() for a in st.active.values()]
+        alarms.sort(key=lambda a: (rank.get(a.severity, 9), -(a.raised.timestamp() if a.raised else 0)))
+
+        def cut(v) -> str:
+            return str(v or "")[:200]
+        for a in alarms[:limit]:
+            info.add_metric([a.source, cut(a.alarm_id), cut(a.nf), cut(a.object_instance), a.severity,
+                             cut(a.specific_problem), cut(a.probable_cause), cut(a.alarm_type), cut(a.ack_state)],
+                            a.raised.timestamp() if a.raised else 0)
+        left: dict[str, int] = {}
+        for a in alarms[limit:]:
+            left[a.source] = left.get(a.source, 0) + 1
+        for st in rt.alarm_stores():
+            if st.active or st.last_sync:
+                dropped.add_metric([st.source], left.get(st.source, 0))
+        yield from (info, dropped)

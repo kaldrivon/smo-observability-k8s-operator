@@ -233,6 +233,9 @@ class IntentConfig(Strict):
 
 class CardinalityConfig(Strict):
     max_pm_series: int = Field(20000, ge=100, le=2_000_000)
+    max_alarm_series: int = Field(1000, ge=0, le=100_000, description="Active alarms exported one by one "
+                                  "(smo_alarm_active_raised_timestamp_seconds, the active alarm list in Grafana), "
+                                  "most severe and newest first. 0: none (counts only).")
     pm_per_object: bool = Field(True, description="Keep the measured object (cell etc.) as the `object` label. "
                                                   "Off: only NF-level measurements are kept; nothing is aggregated, "
                                                   "because an aggregation rule is not known for every measurement.")

@@ -296,6 +296,12 @@ config:
       type: string
       default: ""
       description: Comma-separated measurement names or prefixes ending in '*'. Empty keeps all.
+    max-alarm-series:
+      type: int
+      default: 1000
+      description: >-
+        Active alarms listed one by one (dashboard 02, Active alarms), most severe and newest first (0-100000; 0
+        lists none, counts stay).
     max-pm-series:
       type: int
       default: 20000

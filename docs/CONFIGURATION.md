@@ -154,6 +154,7 @@ source cannot be read again after a restart.
 | Key | Default | Meaning |
 |---|---|---|
 | `cardinality.max_pm_series` [max-pm-series] | 20000 | Hard cap; extra samples dropped and counted |
+| `cardinality.max_alarm_series` [max-alarm-series] | 1000 | Active alarms exported one by one (`smo_alarm_active_raised_timestamp_seconds`, the Active alarms table of dashboard 02), most severe and newest first; the rest counted in `smo_alarm_active_not_listed`. 0: counts only |
 | `cardinality.pm_per_object` [pm-per-object] | true | Keep measured object as `object` label; off keeps NF-level objects only (no invented aggregation) |
 | `cardinality.measurement_allowlist` [measurement-allowlist] | [] (all) | Names or prefixes ending in `*` |
 

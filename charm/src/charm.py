@@ -479,6 +479,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             },
             "cardinality": {
                 "max_pm_series": int(c["max-pm-series"]),
+                "max_alarm_series": int(c["max-alarm-series"]),
                 "pm_per_object": bool(c["pm-per-object"]),
                 "measurement_allowlist": _split(c["measurement-allowlist"], ","),
             },
