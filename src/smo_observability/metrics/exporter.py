@@ -291,10 +291,19 @@ class StateCollector(Collector):
                                                       -(r[0].raised.timestamp() if r[0].raised else 0)))
         names = {dn: e.name for dn, e in rt.inventory.elements.items()}
 
+        def nf_name(nf: str) -> str:
+            """The inventory's name for the NF: the element with this DN, else the one element directly inside it
+            (a DN that stops at MeContext while the inventory lists its ManagedElement); never a DN."""
+            n = names.get(nf)
+            if not n:
+                inside = [v for dn, v in names.items() if dn.startswith(nf + ",") and "," not in dn[len(nf) + 1:]]
+                n = inside[0] if len(inside) == 1 else ""
+            return n if n and "=" not in n else display_name(nf)
+
         def cut(v) -> str:
             return str(v or "")[:200]
         for a, srcs in rows[:limit]:
-            info.add_metric([system, ", ".join(sorted(set(srcs))), cut(a.alarm_id), cut(a.nf), cut(names.get(a.nf) or display_name(a.nf)),
+            info.add_metric([system, ", ".join(sorted(set(srcs))), cut(a.alarm_id), cut(a.nf), cut(nf_name(a.nf)),
                              cut(a.object_instance), a.severity, cut(a.specific_problem), cut(a.probable_cause),
                              cut(a.alarm_type), cut(a.ack_state)],
                             a.raised.timestamp() if a.raised else 0)

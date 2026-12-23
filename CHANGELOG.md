@@ -28,6 +28,9 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- **NF name found for alarms on objects below MeContext.** When an alarm's DN stops at MeContext while the inventory
+  lists the NF's ManagedElement inside it, the Active alarms table still shows the inventory's NF name; a DN is never
+  shown as a name.
 - **Fresher dashboards on request.** New option `metrics-scrape-interval` (default 60 s) sets how often Prometheus
   reads the connector. With it and `fault-poll-interval` at 15 s, an alarm change shows within about 30 seconds;
   the user guide explains the three steps between the management system and a dashboard.

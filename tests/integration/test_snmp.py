@@ -317,3 +317,20 @@ async def test_nothing_from_one_interface_is_merged_and_its_faults_are_reported(
     assert p[("lab", "interfaces_disagree")] == 1
     assert len(samples(rt, "smo_alarm_active_raised_timestamp_seconds")) == 2
     await rt.client.aclose()
+
+
+async def test_nf_name_found_for_an_alarm_dn_that_stops_at_mecontext(runtime_factory):
+    """The alarm names SubNetwork=DEMO,MeContext=O-CU-CP,GNBCUCPFunction=1 (no ManagedElement); the inventory lists
+    SubNetwork=DEMO,MeContext=O-CU-CP,ManagedElement=1 as DEMO-O-CU-CP. The name is found; a DN is never a name."""
+    from smo_observability.models.alarm import from_alarm_record
+    from smo_observability.models.state import ManagedElement
+    rt = runtime_factory()
+    rt.inventory.replace([ManagedElement(dn="SubNetwork=DEMO,MeContext=O-CU-CP,ManagedElement=1", name="DEMO-O-CU-CP"),
+                          ManagedElement(dn="SubNetwork=DEMO,MeContext=X,ManagedElement=1", name="SubNetwork=DEMO,MeContext=X")])
+    rec = {"perceivedSeverity": "MINOR", "specificProblem": "SYNTHETIC transport degraded"}
+    rt.alarms.reconcile([
+        from_alarm_record("lab", "1", rec | {"objectInstance": "SubNetwork=DEMO,MeContext=O-CU-CP,GNBCUCPFunction=1"}),
+        from_alarm_record("lab", "2", rec | {"objectInstance": "SubNetwork=DEMO,MeContext=X,ManagedElement=1,F=1"})])
+    names = {l["alarm_id"]: l["nf_name"] for l, _ in samples(rt, "smo_alarm_active_raised_timestamp_seconds")}
+    assert names == {"1": "DEMO-O-CU-CP", "2": "X"}
+    await rt.client.aclose()

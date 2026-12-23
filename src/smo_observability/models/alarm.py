@@ -43,11 +43,14 @@ def managed_element(dn: str) -> str:
 
 
 def display_name(nf: str) -> str:
-    """A readable name for an `nf` the inventory does not know: the value of its last RDN (Cloud=EDGE-1 → EDGE-1),
-    or the whole DN when that value is only a number (System=1 stays System=1)."""
-    last = (nf or "").rsplit(",", 1)[-1]
-    value = last.split("=", 1)[-1].strip()
-    return nf if not value or value.isdigit() else value
+    """A readable name for an `nf` the inventory does not know: the value of its last RDN that is not only a number
+    (Cloud=EDGE-1 → EDGE-1; SubNetwork=A,MeContext=DU-7,ManagedElement=1 → DU-7), or the whole DN when every value
+    is a number (System=1 stays System=1)."""
+    for rdn in reversed([p.strip() for p in (nf or "").split(",") if p.strip()]):
+        value = rdn.split("=", 1)[-1].strip()
+        if value and not value.isdigit():
+            return value
+    return nf
 
 
 @dataclass
