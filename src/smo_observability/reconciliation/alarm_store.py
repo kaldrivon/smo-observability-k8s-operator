@@ -13,16 +13,33 @@ Rules (delivery is at-least-once from the producer, so everything here is idempo
     change from the list, so those changes have reason `polled`, not `reconciled` (they are not corrections). A
     clear takes the producer's alarmClearedTime when the list still carries the cleared record, else the read time.
   * The store never changes anything at the producer.
+  * Nothing the producer sends twice is hidden. Repeated notifications are counted (duplicate). An alarm ID listed
+    more than once in one answer is recorded in `repeated_ids`, and one fault active under several alarm IDs
+    (same object, type, probable cause and specific problem) is reported by `same_fault_groups()`; both stay
+    visible as producer problems. Alarms are only ever combined across interfaces of one system, never within one.
 """
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from datetime import datetime, timezone
 from typing import Callable, Iterable, Optional
 
 from ..models.alarm import Alarm, parse_time
 
 Listener = Callable[[str, Alarm, str], None]      # (lifecycle event, alarm, reason)
+
+
+def repeated_ids(alarms: Iterable[Alarm]) -> dict[str, int]:
+    """Alarm IDs that appear more than once in one answer of the producer, with how often."""
+    return {aid: n for aid, n in Counter(a.alarm_id for a in alarms).items() if n > 1}
+
+
+def fault_key(a: Alarm) -> Optional[tuple]:
+    """What identifies one fault (ITU-T X.733 / 3GPP TS 28.111: object, alarm type, probable cause, specific
+    problem). None when the alarm carries too little to tell (no object, or neither cause nor problem)."""
+    if not a.object_instance or not (a.probable_cause or a.specific_problem):
+        return None
+    return (a.object_instance, a.alarm_type, a.probable_cause, a.specific_problem)
 
 
 class AlarmStore:
@@ -40,6 +57,7 @@ class AlarmStore:
         self.stats = {"duplicate": 0, "late": 0, "out_of_order": 0, "accepted": 0, "invalid": 0}
         self._cleared_by: dict[str, str] = {}        # alarmId -> "notification" | "reconciled" (bounded with tombstones)
         self.last_sync: Optional[datetime] = None
+        self.repeated_ids: dict[str, int] = {}       # alarm IDs listed more than once in the last full answer
 
     # ----------------------------------------------------------------- helpers
     def _fire(self, kind: str, a: Alarm, reason: str) -> None:
@@ -63,10 +81,22 @@ class AlarmStore:
         return False
 
     # ----------------------------------------------------------------- full list
-    def reconcile(self, alarms: Iterable[Alarm]) -> dict:
+    def same_fault_groups(self) -> list[list[str]]:
+        """Active alarms of this store that are the same fault under different alarm IDs (sorted IDs per group)."""
+        groups: dict[tuple, list[str]] = {}
+        for a in self.active.values():
+            k = fault_key(a)
+            if k is not None:
+                groups.setdefault(k, []).append(a.alarm_id)
+        return sorted(sorted(g) for g in groups.values() if len(g) > 1)
+
+    def reconcile(self, alarms: Iterable[Alarm], repeated: Optional[dict[str, int]] = None) -> dict:
+        """Apply a full list. `repeated`: alarm IDs listed more than once, when the caller read several answers
+        (counted per answer); else counted in `alarms`."""
         now = self._clock()
         reason = "initial_sync" if self.last_sync is None else ("polled" if self.polled else "reconciled")
         alarms = list(alarms)
+        self.repeated_ids = dict(repeated) if repeated is not None else repeated_ids(alarms)
         current = {a.alarm_id: a for a in alarms if a.active}
         cleared_in_list = {a.alarm_id: a for a in alarms if not a.active and a.cleared}
         out = {"new": 0, "changed": 0, "cleared": 0}

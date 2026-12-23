@@ -264,6 +264,35 @@ def fault() -> D:
                                s: {"text": s, "color": c} for s, c in SEV}}]}]}],
             options={"sortBy": [{"displayName": "Raised", "desc": True}], "footer": {"show": True,
                      "reducer": ["count"], "fields": ["Severity"], "countRows": True}})
+    d.row("Alarm data checks")
+    d.panel("table", "Problems in the management system's alarm data",
+            [inst('min_over_time(smo_alarm_data_problems{source=~"($source)(-.*)?"}[3m])')],
+            w=10, h=7, description="Alarms are combined only across interfaces of one system, never within one, "
+            "so a fault in the management system's data stays visible. Repeated alarm ID: one answer listed an "
+            "alarm ID more than once. Same fault, several IDs: one fault (same object, type, probable cause and "
+            "specific problem) is active under more than one alarm ID; all of them are in Active alarms. Interfaces "
+            "disagree: an alarm has another severity or acknowledgement on one interface than on another. Values "
+            "are the lowest of the last 3 minutes, so a polled interface catching up does not show. 0 everywhere: "
+            "nothing found.",
+            transformations=[{"id": "organize", "options": {
+                "excludeByName": hide,
+                "indexByName": {"source": 0, "problem": 1, "Value": 2},
+                "renameByName": {"source": "Read through", "problem": "Problem", "Value": "Alarms"}}}],
+            overrides=[{"matcher": {"id": "byName", "options": "Problem"}, "properties": [
+                           {"id": "mappings", "value": [{"type": "value", "options": {
+                               "repeated_alarm_id": {"text": "Repeated alarm ID"},
+                               "same_fault_several_ids": {"text": "Same fault, several IDs"},
+                               "interfaces_disagree": {"text": "Interfaces disagree"}}}]}]},
+                       {"matcher": {"id": "byName", "options": "Alarms"}, "properties": [
+                           {"id": "custom.cellOptions", "value": {"type": "color-background"}},
+                           {"id": "thresholds", "value": {"mode": "absolute", "steps": [
+                               {"color": "green", "value": None}, {"color": "orange", "value": 1}]}}]}])
+    d.panel("logs", "Alarm data problems found (Loki)",
+            [lq('{juju_application=~".+"} |= "smo_observability.events" | json | event="source.alarm_data_problem" '
+                '| source=~"($source)(-.*)?" | line_format "{{.source}}  {{.problem}}  {{.alarm_ids}}  {{.detail}}"')],
+            w=14, h=7, ds=LOKI, options={"showTime": True, "wrapLogMessage": True, "sortOrder": "Descending"},
+            description="Each problem when first found, with the alarm IDs involved, for comparing with the "
+            "management system's own alarm list.")
     d.row("Per network function")
     d.panel("table", "Active alarms per network function",
             [inst('count by (nf, severity) (smo_alarm_active_raised_timestamp_seconds{source=~"$source",nf=~"$nf",'

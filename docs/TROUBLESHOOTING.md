@@ -37,6 +37,14 @@ Threshold is an example; tune it.
   are newer than `pm_files.lookback_s`. Files are read once each (name, time, size) and never removed. Files read are remembered in the
   state directory, so a restart does not read them again (a new pod does: the state directory is in the container).
 
+## Alarm data problems
+- Dashboard 02 "Problems in the management system's alarm data" above 0 (metric `smo_alarm_data_problems`, Loki
+  `source.alarm_data_problem` with the alarm IDs). The management system sent something wrong; the connector shows it
+  and does not correct it. `repeated_alarm_id`: one answer listed an alarm ID twice (only one copy can be kept, so
+  compare the alarm with the management system). `same_fault_several_ids`: one fault is active under several alarm
+  IDs; all are listed. `interfaces_disagree` for more than a few minutes: one interface reports another severity or
+  acknowledgement than another; check which one matches the management system's own alarm list.
+
 ## R1 data
 - `smo_r1_items_total{kind="unrecognized"}` grows (Loki `r1.items_unrecognized`): the DME type's items are not
   TS 28.111 alarm records or VES events. R1 leaves each type's format to its producer; ask for a type that delivers

@@ -28,6 +28,10 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- **Management system mistakes stay visible.** Alarms are combined only across interfaces of one system, never
+  within one. Dashboard 02 has a new "Alarm data checks" section: an alarm ID listed twice in one answer, one fault
+  active under several alarm IDs, and interfaces that disagree on an alarm's severity or acknowledgement are counted
+  (`smo_alarm_data_problems`) and logged with the alarm IDs (`source.alarm_data_problem`).
 - **O-Cloud alarms grouped by O-Cloud.** An alarm on an O-Cloud resource (`OCloud=<name>,Resource=<id>`) counts
   under its O-Cloud in the `nf` label, like an NF's objects count under the NF. Where the inventory has no name for
   the NF, the Active alarms table shows the last part of the DN (`DEMO-OCLOUD` for `OCloud=DEMO-OCLOUD`).

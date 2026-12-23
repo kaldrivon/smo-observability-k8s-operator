@@ -284,3 +284,36 @@ async def test_an_alarm_read_through_two_interfaces_is_listed_and_counted_once(r
     distinct = {l["severity"]: v for l, v in samples(rt, "smo_alarms_active_distinct")}
     assert distinct["MAJOR"] == 1 and distinct["MINOR"] == 1
     await rt.client.aclose()
+
+
+async def test_nothing_from_one_interface_is_merged_and_its_faults_are_reported(runtime_factory):
+    """Only interfaces are combined. Inside one interface, an alarm ID listed twice, or one fault under two alarm
+    IDs, stays visible and is counted as a problem of the management system's data; disagreement between interfaces
+    is counted too."""
+    from smo_observability.models.alarm import from_alarm_record
+    rt = runtime_factory(snmp={"enabled": True, "port": free_port(), "host": "127.0.0.1",
+                               "v2c_community_file": "/tmp/unused"})
+    seen = []
+    rt.events.emit = lambda name, **kw: seen.append((name, kw))
+    rec = {"perceivedSeverity": "MAJOR", "objectInstance": "SubNetwork=DEMO,MeContext=O-RU,ManagedElement=1",
+           "alarmType": "EQUIPMENT_ALARM", "probableCause": "x", "specificProblem": "SYNTHETIC fan fault"}
+    # one answer of one interface: ID 1 twice, and the same fault again as ID 2
+    rt.alarms.reconcile([from_alarm_record("lab", "1", rec), from_alarm_record("lab", "1", rec),
+                         from_alarm_record("lab", "2", rec)])
+    rt._check_alarm_data(rt.alarms)
+    listed = samples(rt, "smo_alarm_active_raised_timestamp_seconds")
+    assert sorted(l["alarm_id"] for l, _ in listed) == ["1", "2"]          # the same fault twice: both rows kept
+    assert {l["severity"]: v for l, v in samples(rt, "smo_alarms_active_distinct")}["MAJOR"] == 2
+    p = {(l["source"], l["problem"]): v for l, v in samples(rt, "smo_alarm_data_problems")}
+    assert p[("lab", "repeated_alarm_id")] == 1 and p[("lab", "same_fault_several_ids")] == 1
+    assert p[("lab", "interfaces_disagree")] == 0
+    found = {kw["problem"]: kw["alarm_ids"] for n, kw in seen if n == "source.alarm_data_problem"}
+    assert found == {"repeated_alarm_id": ["1"], "same_fault_several_ids": [["1", "2"]]}
+    rt._check_alarm_data(rt.alarms)                                        # reported once, not on every read
+    assert len([n for n, _ in seen if n == "source.alarm_data_problem"]) == 2
+    # a second interface reports alarm 1 with another severity: still one row, the disagreement counted
+    rt.snmp_alarms.reconcile([from_alarm_record("lab-snmp", "1", {**rec, "perceivedSeverity": "MINOR"})])
+    p = {(l["source"], l["problem"]): v for l, v in samples(rt, "smo_alarm_data_problems")}
+    assert p[("lab", "interfaces_disagree")] == 1
+    assert len(samples(rt, "smo_alarm_active_raised_timestamp_seconds")) == 2
+    await rt.client.aclose()

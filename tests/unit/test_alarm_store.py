@@ -113,3 +113,19 @@ def test_ocloud_resources_group_under_their_ocloud():
     assert display_name("OCloud=DEMO-OCLOUD") == "DEMO-OCLOUD"
     assert display_name("MiniSMO=1") == "MiniSMO=1"
     assert display_name("SubNetwork=DEMO,MeContext=O-DU") == "O-DU"
+
+
+def test_alarm_data_problems_are_found_not_hidden():
+    from smo_observability.models.alarm import from_alarm_record
+    from smo_observability.reconciliation.alarm_store import AlarmStore
+    st = AlarmStore("s")
+    a = {"perceivedSeverity": "MAJOR", "objectInstance": "SubNetwork=1,ManagedElement=A", "probableCause": "p"}
+    st.reconcile([from_alarm_record("s", "1", a), from_alarm_record("s", "1", a), from_alarm_record("s", "2", a),
+                  from_alarm_record("s", "3", {**a, "objectInstance": "SubNetwork=1,ManagedElement=B"}),
+                  from_alarm_record("s", "4", {"perceivedSeverity": "MINOR", "objectInstance": "SubNetwork=1"}),
+                  from_alarm_record("s", "5", {"perceivedSeverity": "MINOR", "objectInstance": "SubNetwork=1"})])
+    assert st.repeated_ids == {"1": 2}
+    assert st.same_fault_groups() == [["1", "2"]]       # 4 and 5 carry no cause or problem: not judged
+    assert sorted(st.active) == ["1", "2", "3", "4", "5"]
+    st.reconcile([from_alarm_record("s", "1", a)])
+    assert st.repeated_ids == {} and st.same_fault_groups() == []

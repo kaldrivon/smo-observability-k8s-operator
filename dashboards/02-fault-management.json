@@ -614,7 +614,7 @@
     },
     {
       "type": "row",
-      "title": "Per network function",
+      "title": "Alarm data checks",
       "id": 8,
       "collapsed": false,
       "gridPos": {
@@ -627,8 +627,8 @@
     },
     {
       "type": "table",
-      "title": "Active alarms per network function",
-      "description": "Rows: ManagedElement DN. Columns: severity.",
+      "title": "Problems in the management system's alarm data",
+      "description": "Alarms are combined only across interfaces of one system, never within one, so a fault in the management system's data stays visible. Repeated alarm ID: one answer listed an alarm ID more than once. Same fault, several IDs: one fault (same object, type, probable cause and specific problem) is active under more than one alarm ID; all of them are in Active alarms. Interfaces disagree: an alarm has another severity or acknowledgement on one interface than on another. Values are the lowest of the last 3 minutes, so a polled interface catching up does not show. 0 everywhere: nothing found.",
       "id": 9,
       "datasource": {
         "type": "prometheus",
@@ -637,6 +637,180 @@
       "gridPos": {
         "x": 0,
         "y": 22,
+        "w": 10,
+        "h": 7
+      },
+      "targets": [
+        {
+          "expr": "min_over_time(smo_alarm_data_problems{source=~\"($source)(-.*)?\"}[3m])",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Problem"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "repeated_alarm_id": {
+                        "text": "Repeated alarm ID"
+                      },
+                      "same_fault_several_ids": {
+                        "text": "Same fault, several IDs"
+                      },
+                      "interfaces_disagree": {
+                        "text": "Interfaces disagree"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Alarms"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "juju_application": true,
+              "juju_charm": true,
+              "juju_model": true,
+              "juju_model_uuid": true,
+              "juju_unit": true
+            },
+            "indexByName": {
+              "source": 0,
+              "problem": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "source": "Read through",
+              "problem": "Problem",
+              "Value": "Alarms"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "logs",
+      "title": "Alarm data problems found (Loki)",
+      "description": "Each problem when first found, with the alarm IDs involved, for comparing with the management system's own alarm list.",
+      "id": 10,
+      "datasource": {
+        "type": "loki",
+        "uid": "${lokids}"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 22,
+        "w": 14,
+        "h": 7
+      },
+      "targets": [
+        {
+          "expr": "{juju_application=~\".+\"} |= \"smo_observability.events\" | json | event=\"source.alarm_data_problem\" | source=~\"($source)(-.*)?\" | line_format \"{{.source}}  {{.problem}}  {{.alarm_ids}}  {{.detail}}\"",
+          "queryType": "range",
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokids}"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Per network function",
+      "id": 11,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Active alarms per network function",
+      "description": "Rows: ManagedElement DN. Columns: severity.",
+      "id": 12,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheusds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
         "w": 12,
         "h": 9
       },
@@ -676,14 +850,14 @@
       "type": "timeseries",
       "title": "Alarm lifecycle events (per 5 min)",
       "description": "New, changed, acknowledged, cleared, commented. Initial synchronisation after a restart is excluded.",
-      "id": 10,
+      "id": 13,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 12,
-        "y": 22,
+        "y": 30,
         "w": 12,
         "h": 9
       },
@@ -714,11 +888,11 @@
     {
       "type": "row",
       "title": "Alarm log (Loki)",
-      "id": 11,
+      "id": 14,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 39,
         "w": 24,
         "h": 1
       },
@@ -728,14 +902,14 @@
       "type": "logs",
       "title": "Alarm lifecycle",
       "description": "Structured events written by the connector, forwarded to Loki by Pebble (Juju `logging` relation).",
-      "id": 12,
+      "id": 15,
       "datasource": {
         "type": "loki",
         "uid": "${lokids}"
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 40,
         "w": 24,
         "h": 10
       },
@@ -766,14 +940,14 @@
       "type": "table",
       "title": "Alarm history (one row per event)",
       "description": "Every raise, change, acknowledgement, comment and clear in the selected time range, as the connector recorded it (kept as long as Loki keeps logs). reason: notification, polled (read from a list without notifications), reconciled (a missed notification found by a list read), initial_sync (state found at a start). Widen the time range for older history.",
-      "id": 13,
+      "id": 16,
       "datasource": {
         "type": "loki",
         "uid": "${lokids}"
       },
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 50,
         "w": 24,
         "h": 14
       },

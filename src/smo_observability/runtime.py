@@ -41,7 +41,7 @@ from .events.sink import EventSink
 from .metrics.exporter import Instruments, StateCollector
 from .models.alarm import Alarm
 from .models.state import InventoryStore, ManagedElement, PmStore
-from .reconciliation.alarm_store import AlarmStore
+from .reconciliation.alarm_store import AlarmStore, repeated_ids
 from .security import certs
 from .security.http import GuardedClient, is_tls_error
 
@@ -96,6 +96,7 @@ class Runtime:
             self._load_snmp_alarms()
         self._r1_alarm_types: set[str] = set()
         self._r1_warned: set[str] = set()
+        self._data_problems: dict[tuple, tuple] = {}     # (store, problem) -> alarm IDs last reported
         self._r1_ves_seen: OrderedDict[tuple, None] = OrderedDict()   # VES events already used (one-time answers repeat)
         self.pm = PmStore(s.cardinality, s.stale_after_s)
         self.inventory = InventoryStore()
@@ -133,6 +134,25 @@ class Runtime:
             if kind == "acknowledged" and a.raised and a.ack_time:
                 self.m.time_to_ack.labels(a.source).observe(max(0.0, (a.ack_time - a.raised).total_seconds()))
         self.events.emit(f"alarm.{kind}", reason=reason, **a.event_fields())
+        if kind in ("new", "changed") and reason != "initial_sync":
+            st = next((x for x in self.alarm_stores() if x.source == a.source), None)
+            if st is not None and not st.polled:
+                self._check_alarm_data(st)               # polled stores are checked once per read
+
+    def _check_alarm_data(self, st: AlarmStore) -> None:
+        """Report what the producer got wrong in its alarm data, once per new finding (the alarms stay listed:
+        nothing is merged within one interface)."""
+        found = {"repeated_alarm_id": tuple(sorted(st.repeated_ids)),
+                 "same_fault_several_ids": tuple(tuple(g) for g in st.same_fault_groups())}
+        for problem, ids in found.items():
+            key = (st.source, problem)
+            if ids and self._data_problems.get(key) != ids:
+                detail = ("alarm ID listed more than once in one answer" if problem == "repeated_alarm_id" else
+                          "one fault (same object, type, probable cause and specific problem) active under "
+                          "several alarm IDs")
+                self.events.emit("source.alarm_data_problem", level="warning", source=st.source, problem=problem,
+                                 alarm_ids=[list(i) if isinstance(i, tuple) else i for i in ids][:20], detail=detail)
+            self._data_problems[key] = ids
 
     def _ok(self, iface: str) -> None:
         self.failures.pop(iface, None)
@@ -196,6 +216,7 @@ class Runtime:
     async def sync_alarms(self) -> dict:
         alarms = await self._timed(self.fault_if, self.fault.alarms)
         res = self.alarms.reconcile(alarms)
+        self._check_alarm_data(self.alarms)
         with suppress(Exception):
             self.alarm_count_reported = await self._timed(self.fault_if, self.fault.alarm_count)
         self._ok(self.fault_if)
@@ -338,6 +359,7 @@ class Runtime:
         src = self.settings.source.id
         types = await self._timed(R1_IF, self.r1.discover)
         alarms, alarm_answers, n, ves_faults = [], 0, 0, []
+        repeated: dict[str, int] = {}                     # alarm IDs listed more than once in one answer
         for tid in self.settings.r1.dme_type_ids:
             if tid not in types or not self.r1.offers_one_time_pull(tid):
                 if tid not in self._r1_warned:
@@ -347,11 +369,13 @@ class Runtime:
                 continue
             items = await self._timed(R1_IF, lambda tid=tid: self.r1.request(tid))
             kinds: dict[str, int] = {}
+            answer_ids: list = []
             for it in items:
                 k = kind_of(it)
                 kinds[k] = kinds.get(k, 0) + 1
                 if k == "alarm_record":
                     alarms.append(from_alarm_record(self.r1_alarms.source, it["alarmId"], it))
+                    answer_ids.append(alarms[-1])
                 elif k == "ves_event":
                     ev = it.get("event") if isinstance(it.get("event"), dict) else it
                     key = self._ves_key(ev)
@@ -378,6 +402,8 @@ class Runtime:
                                                        "alarmType": a.alarm_type}))
                     except ves.VesError:
                         kinds["unrecognized"] = kinds.get("unrecognized", 0) + 1
+            for aid, c in repeated_ids(answer_ids).items():
+                repeated[aid] = max(repeated.get(aid, 0), c)
             for k, c in kinds.items():
                 if c:
                     self.m.r1_items.labels(src, tid, k).inc(c)
@@ -392,7 +418,8 @@ class Runtime:
                                  reason="items are not TS 28.111 alarm records or VES events")
             n += len(items)
         if alarm_answers:
-            self.r1_alarms.reconcile(alarms)               # a data request returns the whole active set
+            self.r1_alarms.reconcile(alarms, repeated)     # a data request returns the whole active set
+            self._check_alarm_data(self.r1_alarms)
         else:                                              # VES faults only when no alarm-record type answers
             for nt, body in ves_faults:
                 self.r1_alarms.notify(nt, body)

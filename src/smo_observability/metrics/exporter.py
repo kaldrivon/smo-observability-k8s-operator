@@ -230,15 +230,31 @@ class StateCollector(Collector):
         system = rt.settings.source.id
         rank = {"CRITICAL": 0, "MAJOR": 1, "MINOR": 2, "WARNING": 3, "INDETERMINATE": 4}
         merged: dict[tuple, tuple] = {}            # (alarm_id, nf) -> (alarm, sources)
+        states: dict[tuple, set] = {}              # (alarm_id, nf) -> the states the interfaces report
         stores = rt.alarm_stores()
-        for st in stores:
+        for st in stores:                          # one store holds an alarm ID once: only interfaces are combined
             for a in st.active.values():
                 key = (a.alarm_id, a.nf)
+                states.setdefault(key, set()).add((a.severity, a.ack_state))
                 cur = merged.get(key)
                 if cur is None:
                     merged[key] = (a, [st.source])
                 else:
                     merged[key] = (max(cur[0], a, key=_last_change), cur[1] + [st.source])  # the newest state
+        problems = GaugeMetricFamily("smo_alarm_data_problems", "Problems in the management system's alarm data "
+                                     "(nothing is hidden): repeated_alarm_id = alarm IDs listed more than once in "
+                                     "one answer; same_fault_several_ids = extra alarm IDs for a fault already active "
+                                     "(same object, type, probable cause, specific problem); interfaces_disagree = "
+                                     "alarms whose severity or acknowledgement differs between interfaces (briefly "
+                                     "normal while a polled interface catches up)", labels=["source", "problem"])
+        for st in stores:
+            if st.active or st.last_sync:
+                problems.add_metric([st.source, "repeated_alarm_id"], len(st.repeated_ids))
+                problems.add_metric([st.source, "same_fault_several_ids"],
+                                    sum(len(g) - 1 for g in st.same_fault_groups()))
+        if any(st.active or st.last_sync for st in stores):
+            problems.add_metric([system, "interfaces_disagree"], sum(1 for v in states.values() if len(v) > 1))
+        yield problems
         counts = GaugeMetricFamily("smo_alarms_active_distinct", "Active alarms of the management system, each "
                                    "counted once over all interfaces it was read through", labels=["source", "severity"])
         unack = GaugeMetricFamily("smo_alarms_unacknowledged_distinct", "Active unacknowledged alarms, each counted "

@@ -9,6 +9,7 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_alarm_active_not_listed` | gauge | source | Active alarms left out of smo_alarm_active_raised_timestamp_seconds (over cardinality.max_alarm_series) |
 | `smo_alarm_active_raised_timestamp_seconds` | gauge | ack_state, alarm_id, alarm_type, nf, nf_name, object, probable_cause, severity, source, sources, specific_problem | One active alarm (labels describe it; value: raise time, 0 when not known). At most cardinality.max_alarm_series |
 | `smo_alarm_count_reported` | gauge | severity, source | Alarm counts as the producer reports them (FaultMnS alarmCount), for cross-checking |
+| `smo_alarm_data_problems` | gauge | problem, source | Problems in the management system's alarm data (nothing is hidden): repeated_alarm_id = alarm IDs listed more than once in one answer; same_fault_several_ids = extra alarm IDs for a fault already active (same object, type, probable cause, specific problem); interfaces_disagree = alarms whose severity or acknowledgement differs between interfaces (briefly normal while a polled interface catches up) |
 | `smo_alarm_events_total` | counter | event, reason, source | Alarm lifecycle events seen by the connector |
 | `smo_alarm_last_reconcile_timestamp_seconds` | gauge | source | Last successful full alarm-list sync |
 | `smo_alarm_oldest_active_raised_timestamp_seconds` | gauge | severity, source | Raise time of the oldest active alarm |
