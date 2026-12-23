@@ -4,7 +4,7 @@
 # not in the charm.
 [project]
 name = "smo-observability-k8s"
-version = "0.2.1"
+version = "0.2.2"
 description = "Juju Kubernetes charm for the Kaldrivon SMO Observability Connector"
 license = "Apache-2.0"
 # The charm runs on the ubuntu@24.04 base (Python 3.12). Tested with 3.12 and 3.13.

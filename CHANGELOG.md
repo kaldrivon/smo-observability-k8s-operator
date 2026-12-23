@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 — unreleased (on edge for testing)
+
+- **Installer: COS volumes that fit the lab VM.** 0.2.1 asked for 15 GB (Prometheus), 10 GB (Loki) and 2 GB
+  (Grafana); the lab's local storage counts each volume's full size as used from the start, so on the 60 GB VM it
+  refused Loki's volume and the install stopped. The defaults are now 10 GB, 5 GB and 2 GB, and can be set with
+  `COS_PROMETHEUS_SIZE`, `COS_LOKI_SIZE` and `COS_GRAFANA_SIZE` for a bigger disk.
+- **Installer: a refused volume stops the install with the reason** and what to do, instead of waiting 40 minutes.
+
 ## 0.2.1 — 2026-12-23 (Charmhub revision 29, image resource revision 26)
 
 - **Installer: COS Lite from stable channels.** The lab installer now deploys COS Lite with Canonical's released

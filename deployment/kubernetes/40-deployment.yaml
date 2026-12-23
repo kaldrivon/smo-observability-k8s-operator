@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: smo-observability
   namespace: smo-observability
-  labels: {app.kubernetes.io/name: smo-observability, app.kubernetes.io/version: "0.2.1"}
+  labels: {app.kubernetes.io/name: smo-observability, app.kubernetes.io/version: "0.2.2"}
 spec:
   replicas: 2                        # active-standby through the Lease; 1 is fine for a lab
   strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 1, maxSurge: 1}}
@@ -33,7 +33,7 @@ spec:
                 labelSelector: {matchLabels: {app.kubernetes.io/name: smo-observability}}
       containers:
         - name: connector
-          image: <REGISTRY>/smo-observability:0.2.1
+          image: <REGISTRY>/smo-observability:0.2.2
           imagePullPolicy: IfNotPresent
           args: ["run", "--config", "/etc/smo-observability/config/config.yaml"]
           env:
