@@ -2,7 +2,7 @@
 
 This is the only place the connector opens a TLS connection without verifying it, and it reads nothing but the
 certificate: no request is sent, no token is used. The operator compares the SHA-256 fingerprint with the one the
-management system shows (MiniSMO shows it under API access) before the certificate is trusted. All data
+management system shows before the certificate is trusted. All data
 connections keep full verification (chain, validity, host name).
 """
 from __future__ import annotations
@@ -72,7 +72,7 @@ def _der(cert) -> bytes:
 def fetch(url: str, timeout: float = 10.0) -> dict:
     u = urlsplit(url)
     if u.scheme != "https" or not u.hostname:
-        raise ValueError("give an https URL, e.g. https://smo.example:8770")
+        raise ValueError("give an https URL, e.g. https://smo.example")
     host, port = u.hostname, u.port or 443
     ctx = ssl.create_default_context()
     ctx.check_hostname = False

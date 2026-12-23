@@ -44,6 +44,10 @@ Threshold is an example; tune it.
   compare the alarm with the management system). `same_fault_several_ids`: one fault is active under several alarm
   IDs; all are listed. `interfaces_disagree` for more than a few minutes: one interface reports another severity or
   acknowledgement than another; check which one matches the management system's own alarm list.
+  `missing_on_interface` (source: the interface lacking the alarms): an alarm active on one interface that holds
+  every alarm is missing from another for 3 minutes or more, for example a clear the management system applied to
+  one interface only. Seen right after setting `alarm-list-covers-all=true` on a list of part of the network: set it
+  back to false.
 
 ## R1 data
 - `smo_r1_items_total{kind="unrecognized"}` grows (Loki `r1.items_unrecognized`): the DME type's items are not

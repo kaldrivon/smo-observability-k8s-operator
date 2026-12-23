@@ -129,3 +129,10 @@ def test_alarm_data_problems_are_found_not_hidden():
     assert sorted(st.active) == ["1", "2", "3", "4", "5"]
     st.reconcile([from_alarm_record("s", "1", a)])
     assert st.repeated_ids == {} and st.same_fault_groups() == []
+
+
+def test_nf_grouping_assumes_no_vendor_class_names():
+    assert managed_element("Cloud=EDGE-1,Host=h7,Card=2") == "Cloud=EDGE-1"
+    assert managed_element("SubNetwork=A,SubNetwork=B,Site=S1,Rack=3") == "SubNetwork=A,SubNetwork=B,Site=S1"
+    assert managed_element("System=1") == "System=1"
+    assert managed_element("SubNetwork=A") == "SubNetwork=A"

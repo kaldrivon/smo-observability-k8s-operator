@@ -429,6 +429,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             "fault": {
                 "interface": str(c["fault-interface"]),
                 **({"alarm_list_dn": str(c["alarm-list-dn"]).replace(", ", ",")} if c.get("alarm-list-dn") else {}),
+                "alarm_list_covers_all": bool(c.get("alarm-list-covers-all")),
                 "poll_interval_s": int(c["fault-poll-interval"]),
                 "subscribe": bool(c["fault-subscribe"]),
                 **({"callback_base_url": str(c["callback-base-url"])} if c.get("callback-base-url") else {}),

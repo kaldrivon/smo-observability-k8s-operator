@@ -270,7 +270,9 @@ def fault() -> D:
             w=10, h=7, description="Alarms are combined only across interfaces of one system, never within one, "
             "so a fault in the management system's data stays visible. Repeated alarm ID: one answer listed an "
             "alarm ID more than once. Same fault, several IDs: one fault (same object, type, probable cause and "
-            "specific problem) is active under more than one alarm ID; all of them are in Active alarms. Interfaces "
+            "specific problem) is active under more than one alarm ID; all of them are in Active alarms. Missing on "
+            "interface: active on one interface that holds every alarm, missing from the one shown for 3 minutes "
+            "or more. Interfaces "
             "disagree: an alarm has another severity or acknowledgement on one interface than on another. Values "
             "are the lowest of the last 3 minutes, so a polled interface catching up does not show. 0 everywhere: "
             "nothing found.",
@@ -282,7 +284,8 @@ def fault() -> D:
                            {"id": "mappings", "value": [{"type": "value", "options": {
                                "repeated_alarm_id": {"text": "Repeated alarm ID"},
                                "same_fault_several_ids": {"text": "Same fault, several IDs"},
-                               "interfaces_disagree": {"text": "Interfaces disagree"}}}]}]},
+                               "interfaces_disagree": {"text": "Interfaces disagree"},
+                               "missing_on_interface": {"text": "Missing on interface"}}}]}]},
                        {"matcher": {"id": "byName", "options": "Alarms"}, "properties": [
                            {"id": "custom.cellOptions", "value": {"type": "color-background"}},
                            {"id": "thresholds", "value": {"mode": "absolute", "steps": [

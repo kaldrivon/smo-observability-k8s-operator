@@ -9,7 +9,7 @@ Under Juju the charm writes this file from `juju config` options (charm option n
 | Key | Default | Meaning |
 |---|---|---|
 | `id` [source-id] | required | Short name, becomes the `source` label |
-| `url` [smo-url] | — | The system's https address, e.g. `https://smo:8770`. Fills in `mns_root` (`/3GPPManagement`), `tmf639_base` (`/tmf-api/resourceInventoryManagement/v4`) and `tmf642_base` (`/tmf-api/alarm/v4`) where they are not given. At start-up each filled-in location is asked once (read-only); the ones that answer "not offered" (404/405/501) are dropped |
+| `url` [smo-url] | — | The system's https address, e.g. `https://smo.example`. Fills in `mns_root` (`/3GPPManagement`), `tmf639_base` (`/tmf-api/resourceInventoryManagement/v4`) and `tmf642_base` (`/tmf-api/alarm/v4`) where they are not given. At start-up each filled-in location is asked once (read-only); the ones that answer "not offered" (404/405/501) are dropped |
 | `mns_root` [mns-root] | — | 3GPP MnSRoot, https only, e.g. `https://smo:8770/3GPPManagement` |
 | `mns_version` [mns-version] | `v1800` | MnS version path segment the producer uses |
 | `paths.fault` [fault-mns-name] | `FaultSupervisionMnS` | Fault MnS resource name |
@@ -40,6 +40,7 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `fault.enabled` | true | |
 | `fault.interface` [fault-interface] | `auto` | Alarm source standard: `auto` (the 3GPP Fault MnS when the system offers it, else the TS 28.111 alarm list when `alarm_list_dn` is set and offered, else TMF642; decided at start-up), `3gpp-fault-mns`, `3gpp-alarm-list` or `tmf642-alarm-management` |
 | `fault.alarm_list_dn` [alarm-list-dn] | — | DN whose TS 28.111 AlarmList is read with the Provisioning MnS (3GPP Release 18 onwards, where the Fault Supervision MnS was moved out of TS 28.532; also O-RAN R1 fault management, with `source.paths.provisioning_version: v1`). `,AlarmList=1` is added unless the DN names an AlarmList. Polled every `poll_interval_s`; `fault.subscribe` does not apply |
+| `fault.alarm_list_covers_all` [alarm-list-covers-all] | false | The list at `alarm_list_dn` holds every alarm of the system (a top-level list). Then it is compared alarm by alarm with R1 alarm records: an alarm on one and missing from the other for 3 minutes or more is reported (`smo_alarm_data_problems{problem="missing_on_interface"}`, Loki `source.alarm_data_problem`). Leave false for a list of one part of the network. The Fault Supervision MnS and TMF642 always hold every alarm and are always compared |
 | `fault.poll_interval_s` [fault-poll-interval] | 60 | Full alarm-list reconciliation |
 | `fault.subscribe` [fault-subscribe] | false | Own subscription (opt-in): TS 28.532 `/subscriptions` or TMF642 `/hub` |
 | `fault.callback_base_url` [callback-base-url] | — | How the producer reaches `:8443` |

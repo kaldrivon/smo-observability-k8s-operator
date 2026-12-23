@@ -246,7 +246,9 @@ class StateCollector(Collector):
                                      "one answer; same_fault_several_ids = extra alarm IDs for a fault already active "
                                      "(same object, type, probable cause, specific problem); interfaces_disagree = "
                                      "alarms whose severity or acknowledgement differs between interfaces (briefly "
-                                     "normal while a polled interface catches up)", labels=["source", "problem"])
+                                     "normal while a polled interface catches up); missing_on_interface = alarms "
+                                     "active on one interface that holds every alarm and missing from another for "
+                                     "3 minutes or more (source: the interface lacking them)", labels=["source", "problem"])
         for st in stores:
             if st.active or st.last_sync:
                 problems.add_metric([st.source, "repeated_alarm_id"], len(st.repeated_ids))
@@ -254,6 +256,11 @@ class StateCollector(Collector):
                                     sum(len(g) - 1 for g in st.same_fault_groups()))
         if any(st.active or st.last_sync for st in stores):
             problems.add_metric([system, "interfaces_disagree"], sum(1 for v in states.values() if len(v) > 1))
+        full = rt.full_scope_stores()
+        if len(full) > 1:
+            for st in full:
+                problems.add_metric([st.source, "missing_on_interface"],
+                                    sum(1 for _k, src in rt.missing_on_interface if src == st.source))
         yield problems
         counts = GaugeMetricFamily("smo_alarms_active_distinct", "Active alarms of the management system, each "
                                    "counted once over all interfaces it was read through", labels=["source", "severity"])

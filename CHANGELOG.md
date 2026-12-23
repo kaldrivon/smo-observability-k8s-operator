@@ -31,9 +31,12 @@
 - **Management system mistakes stay visible.** Alarms are combined only across interfaces of one system, never
   within one. Dashboard 02 has a new "Alarm data checks" section: an alarm ID listed twice in one answer, one fault
   active under several alarm IDs, and interfaces that disagree on an alarm's severity or acknowledgement are counted
-  (`smo_alarm_data_problems`) and logged with the alarm IDs (`source.alarm_data_problem`).
-- **O-Cloud alarms grouped by O-Cloud.** An alarm on an O-Cloud resource (`OCloud=<name>,Resource=<id>`) counts
-  under its O-Cloud in the `nf` label, like an NF's objects count under the NF. Where the inventory has no name for
+  (`smo_alarm_data_problems`) and logged with the alarm IDs (`source.alarm_data_problem`). An alarm that stays on
+  one interface holding every alarm and is missing from another for 3 minutes is reported too (new option
+  `alarm-list-covers-all` for an alarm list that holds every alarm).
+- **Objects outside network functions grouped by their top object.** When a DN has no ManagedElement or MeContext,
+  the `nf` label is the DN up to the first RDN below the SubNetworks, so the resources of an O-Cloud (or anything a
+  system names there) count under it, like an NF's objects count under the NF. No vendor's class names are assumed. Where the inventory has no name for
   the NF, the Active alarms table shows the last part of the DN (`DEMO-OCLOUD` for `OCloud=DEMO-OCLOUD`).
 - **Active alarms listed, each once.** Dashboard 02 has an Active alarms table: one row per alarm with NF name (from
   the inventory), network function DN, managed object, severity, specific problem, probable cause, type,

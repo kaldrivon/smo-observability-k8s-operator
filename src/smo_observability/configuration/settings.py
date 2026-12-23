@@ -60,7 +60,7 @@ class SourceConfig(Strict):
 
     id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$",
                     description="Short name used as the `source` label on every metric and event.")
-    url: Optional[HttpUrl] = Field(None, description="Address of the management system, e.g. https://smo:8770. "
+    url: Optional[HttpUrl] = Field(None, description="Address of the management system, e.g. https://smo.example. "
                                    "Fills in the standard locations of MnSRoot (/3GPPManagement), TMF639 and TMF642 "
                                    "that are not given; the ones the system does not offer are dropped at start-up.")
     mns_root: Optional[HttpUrl] = Field(None, description="3GPP MnSRoot, e.g. https://smo:8443/3GPPManagement")
@@ -137,6 +137,10 @@ class FaultConfig(Strict):
                                          description="DN of the object whose TS 28.111 AlarmList is read (for example "
                                                      "SubNetwork=1), or of the AlarmList itself (…,AlarmList=1). "
                                                      "',AlarmList=1' is added when the DN does not end in an AlarmList.")
+    alarm_list_covers_all: bool = Field(False, description="The alarm list at alarm_list_dn holds every alarm of the "
+                                        "system (for example a top-level list), so it is compared alarm by alarm with "
+                                        "the other interfaces that hold every alarm (R1 alarm records). Off: only "
+                                        "severity and acknowledgement of alarms both report are compared.")
     poll_interval_s: int = Field(60, ge=10, le=3600, description="Full alarm-list reconciliation period.")
     subscribe: bool = Field(False, description="Create the connector's own FaultMnS subscription (needs a token "
                                                "the producer allows to subscribe). Off by default.")
@@ -388,7 +392,7 @@ class R1Config(Strict):
     pulled over HTTP. Items in a published standard format are used (TS 28.111 AlarmRecords, VES 7.x events); others
     are counted. Writes: only the connector's own data jobs (created and deleted every interval)."""
     enabled: bool = False
-    api_root: Optional[HttpUrl] = Field(None, description="R1 apiRoot, e.g. https://smo:8770. Default: source.url.")
+    api_root: Optional[HttpUrl] = Field(None, description="R1 apiRoot, e.g. https://smo.example. Default: source.url.")
     dme_type_ids: list[str] = Field(default_factory=list,
                                     description="DME types to request, '{namespace}:{name}:{version}'. Empty: only "
                                                 "discover what the SMO offers (shown by show-standards-coverage).")

@@ -600,6 +600,7 @@ def test_alarm_list_sftp_and_r1_render(tmp_path):
     ctx().run(ctx().on.config_changed(), st)
     cfg = _cfg(tmp_path)
     assert cfg["fault"]["interface"] == "3gpp-alarm-list" and cfg["fault"]["alarm_list_dn"] == "SubNetwork=1"
+    assert cfg["fault"]["alarm_list_covers_all"] is False
     sftp = cfg["pm_files"]["sftp"]
     assert sftp["host_key_sha256"] == FP and sftp["password_file"].endswith("sftp-password")
     assert (tmp_path / "secrets" / "sftp-password").read_text() == "sftp-pw-value"

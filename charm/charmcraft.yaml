@@ -92,13 +92,13 @@ config:
       type: string
       default: ""
       description: |
-        The management system's https address, e.g. https://smo.example:8770. This is usually the only address
+        The management system's https address, e.g. https://smo.example. This is usually the only address
         needed: the connector looks for the 3GPP and TM Forum interfaces at their standard locations and uses the
         ones the system offers. The options mns-root, tmf639-base and tmf642-base override single locations.
     mns-root:
       type: string
       default: ""
-      description: 3GPP MnSRoot (https), e.g. https://smo.example:8770/3GPPManagement
+      description: 3GPP MnSRoot (https), e.g. https://smo.example/3GPPManagement
     mns-version:
       type: string
       default: v1800
@@ -110,11 +110,11 @@ config:
     tmf639-base:
       type: string
       default: ""
-      description: TM Forum TMF639 base URL (https), e.g. https://smo.example:8770/tmf-api/resourceInventoryManagement/v4
+      description: TM Forum TMF639 base URL (https), e.g. https://smo.example/tmf-api/resourceInventoryManagement/v4
     tmf642-base:
       type: string
       default: ""
-      description: TM Forum TMF642 base URL (https), e.g. https://smo.example:8770/tmf-api/alarm/v4
+      description: TM Forum TMF642 base URL (https), e.g. https://smo.example/tmf-api/alarm/v4
     fault-interface:
       type: string
       default: auto
@@ -130,6 +130,14 @@ config:
         DN of the object whose TS 28.111 AlarmList is read, e.g. SubNetwork=1 (",AlarmList=1" is added), or of the
         AlarmList itself. Used by fault-interface 3gpp-alarm-list and auto. The alarm list is polled every
         fault-poll-interval; fault-subscribe does not apply to it.
+    alarm-list-covers-all:
+      type: boolean
+      default: false
+      description: |
+        Set to true when the alarm list at alarm-list-dn holds every alarm of the management system (a top-level
+        list). The connector then reports an alarm that stays on the alarm list but not on R1 alarm records, or the
+        other way round, for 3 minutes or more as a problem in the management system's alarm data (dashboard 02).
+        Leave false for a list of one part of the network: it would always miss the other parts' alarms.
     oauth2-token-url:
       type: string
       default: ""

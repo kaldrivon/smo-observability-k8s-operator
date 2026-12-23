@@ -50,6 +50,7 @@ REDISCOVER_S = 3600
 MNS_PROBED = ("3gpp-fault-mns", "3gpp-alarm-list", "3gpp-file-data-reporting-mns")   # probed MnS interfaces on ProvMnS's host
 SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
 R1_VES_SEEN_MAX = 20000    # VES events over R1 remembered so a repeated one-time answer is used once
+COVERAGE_GRACE_S = 180   # an alarm missing from one full interface this long is a producer problem, not timing
 RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable)
 
 
@@ -97,6 +98,9 @@ class Runtime:
         self._r1_alarm_types: set[str] = set()
         self._r1_warned: set[str] = set()
         self._data_problems: dict[tuple, tuple] = {}     # (store, problem) -> alarm IDs last reported
+        self._missing_since: dict[tuple, float] = {}      # ((alarm_id, nf), store lacking it) -> first seen
+        self.missing_on_interface: list[tuple] = []       # the same, lasting COVERAGE_GRACE_S or more
+        self._mono = time.monotonic
         self._r1_ves_seen: OrderedDict[tuple, None] = OrderedDict()   # VES events already used (one-time answers repeat)
         self.pm = PmStore(s.cardinality, s.stale_after_s)
         self.inventory = InventoryStore()
@@ -138,6 +142,42 @@ class Runtime:
             st = next((x for x in self.alarm_stores() if x.source == a.source), None)
             if st is not None and not st.polled:
                 self._check_alarm_data(st)               # polled stores are checked once per read
+
+    def full_scope_stores(self) -> list[AlarmStore]:
+        """Stores that hold every active alarm of the system, once read: the Fault Supervision MnS and TMF642
+        stores, the alarm list when fault.alarm_list_covers_all says so, and R1 alarm records."""
+        out = []
+        if self.fault and self.alarms.last_sync and (self.fault_if != AlarmListMnS.INTERFACE
+                                                     or self.settings.fault.alarm_list_covers_all):
+            out.append(self.alarms)
+        if self.r1 and self._r1_alarm_types and self.r1_alarms.last_sync:
+            out.append(self.r1_alarms)
+        return out
+
+    def _check_coverage(self) -> None:
+        """An alarm that one interface holding every alarm has, and another lacks, for COVERAGE_GRACE_S or more
+        (longer than a read period, so a clear or raise not yet read elsewhere does not count): reported once as
+        missing_on_interface. Nothing is added or removed."""
+        stores = self.full_scope_stores()
+        now, current = self._mono(), set()
+        if len(stores) > 1:
+            held = {st.source: {(a.alarm_id, a.nf) for a in st.active.values()} for st in stores}
+            for key in set().union(*held.values()):
+                for src, keys in held.items():
+                    if key not in keys:
+                        current.add((key, src))
+        self._missing_since = {c: self._missing_since.get(c, now) for c in current}
+        lasting = sorted(c for c, t0 in self._missing_since.items() if now - t0 >= COVERAGE_GRACE_S)
+        new = [c for c in lasting if c not in self.missing_on_interface]
+        self.missing_on_interface = lasting
+        by_store: dict[str, list[str]] = {}
+        for (aid, _nf), src in new:
+            by_store.setdefault(src, []).append(aid)
+        for src, ids in by_store.items():
+            self.events.emit("source.alarm_data_problem", level="warning", source=self.settings.source.id,
+                             problem="missing_on_interface", missing_from=src, alarm_ids=sorted(ids)[:20],
+                             detail="active on another interface that holds every alarm, missing from this one "
+                                    f"for {COVERAGE_GRACE_S} s or more")
 
     def _check_alarm_data(self, st: AlarmStore) -> None:
         """Report what the producer got wrong in its alarm data, once per new finding (the alarms stay listed:
@@ -217,6 +257,7 @@ class Runtime:
         alarms = await self._timed(self.fault_if, self.fault.alarms)
         res = self.alarms.reconcile(alarms)
         self._check_alarm_data(self.alarms)
+        self._check_coverage()
         with suppress(Exception):
             self.alarm_count_reported = await self._timed(self.fault_if, self.fault.alarm_count)
         self._ok(self.fault_if)
@@ -420,6 +461,7 @@ class Runtime:
         if alarm_answers:
             self.r1_alarms.reconcile(alarms, repeated)     # a data request returns the whole active set
             self._check_alarm_data(self.r1_alarms)
+            self._check_coverage()
         else:                                              # VES faults only when no alarm-record type answers
             for nt, body in ves_faults:
                 self.r1_alarms.notify(nt, body)
