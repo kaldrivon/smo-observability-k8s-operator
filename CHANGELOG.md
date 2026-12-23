@@ -28,6 +28,13 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- **Mapping drafted from MIB files.** `smo-observability snmp-draft-mapping` (charm action `draft-snmp-mapping`)
+  reads a sender's MIB modules offline (SMIv2, and SMIv1 TRAP-TYPE with RFC 3584 OIDs) and proposes the mapping:
+  OIDs resolved across the modules, notifications classified by name, fields picked by name and syntax, severity
+  values from INTEGER labels. Every OID is listed with its MIB name, and what could not be decided is said; the
+  draft is reviewed before use. No vendor names in the code.
+- Dashboard 20 shows NOT USED (grey) for interfaces the connector is not set up to use, instead of a red NO that
+  read as "not offered by the system". New metric `smo_interface_configured`.
 - A clear for an alarm the connector never saw raised no longer counts as a time to clear of 0 s.
 - A polled alarm source (the TS 28.111 alarm list, R1 alarm records, or no subscription of the connector's own) reports
   its changes with reason `polled`: they count for time to clear and no longer as reconciliation corrections, which

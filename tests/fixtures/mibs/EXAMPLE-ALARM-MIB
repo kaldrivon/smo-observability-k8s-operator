@@ -1,0 +1,119 @@
+-- SYNTHETIC test MIB (example enterprise arc 99999). Shaped like an element manager's FM SNMP northbound MIB:
+-- one notification per severity, a cleared notification, a heartbeat and an active-alarm table. No real vendor.
+EXAMPLE-ALARM-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE, Integer32, enterprises
+        FROM SNMPv2-SMI
+    DateAndTime, DisplayString
+        FROM SNMPv2-TC
+    ItuPerceivedSeverity
+        FROM ITU-ALARM-TC-MIB
+    exampleModules
+        FROM EXAMPLE-TOP-MIB;
+
+exampleAlarmMIB MODULE-IDENTITY
+    LAST-UPDATED "202612220000Z"
+    ORGANIZATION "Example (synthetic)"
+    CONTACT-INFO "none -- not a real contact"
+    DESCRIPTION  "Synthetic alarm MIB { with braces } in a string."
+    ::= { exampleModules 4 }
+
+exampleAlarmObjects   OBJECT IDENTIFIER ::= { exampleAlarmMIB 1 }
+exampleAlarmNotifs    OBJECT IDENTIFIER ::= { exampleAlarmMIB 2 }
+exampleAlarmNotifsPrefix OBJECT IDENTIFIER ::= { exampleAlarmNotifs 0 }
+
+exampleAlarmActiveTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF ExampleAlarmActiveEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "Active alarms."
+    ::= { exampleAlarmObjects 5 }
+
+exampleAlarmActiveEntry OBJECT-TYPE
+    SYNTAX      ExampleAlarmActiveEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "One alarm."
+    INDEX       { exampleAlarmActiveIndex }
+    ::= { exampleAlarmActiveTable 1 }
+
+exampleAlarmActiveIndex OBJECT-TYPE
+    SYNTAX      Integer32 (1..2147483647)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "Row index."
+    ::= { exampleAlarmActiveEntry 1 }
+
+exampleAlarmActiveAlarmId OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Alarm identifier."   -- comment after a string
+    ::= { exampleAlarmActiveEntry 2 }
+
+exampleAlarmActiveManagedObject OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Managed object (DN)."
+    ::= { exampleAlarmActiveEntry 3 }
+
+exampleAlarmActiveSeverity OBJECT-TYPE
+    SYNTAX      ItuPerceivedSeverity
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Severity."
+    ::= { exampleAlarmActiveEntry 4 }
+
+exampleAlarmActiveSpecificProblem OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Specific problem."
+    ::= { exampleAlarmActiveEntry 5 }
+
+exampleAlarmActiveProbableCause OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Probable cause (X.733)."
+    ::= { exampleAlarmActiveEntry 6 }
+
+exampleAlarmActiveEventTime OBJECT-TYPE
+    SYNTAX      DateAndTime
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "When it was raised."
+    ::= { exampleAlarmActiveEntry 7 }
+
+exampleAlarmCritical NOTIFICATION-TYPE
+    OBJECTS { exampleAlarmActiveAlarmId, exampleAlarmActiveManagedObject, exampleAlarmActiveSpecificProblem,
+              exampleAlarmActiveProbableCause, exampleAlarmActiveEventTime }
+    STATUS current
+    DESCRIPTION "Critical alarm."
+    ::= { exampleAlarmNotifsPrefix 1 }
+
+exampleAlarmMajor NOTIFICATION-TYPE
+    OBJECTS { exampleAlarmActiveAlarmId, exampleAlarmActiveManagedObject, exampleAlarmActiveSpecificProblem }
+    STATUS current
+    DESCRIPTION "Major alarm."
+    ::= { exampleAlarmNotifsPrefix 2 }
+
+exampleAlarmCleared NOTIFICATION-TYPE
+    OBJECTS { exampleAlarmActiveAlarmId, exampleAlarmActiveManagedObject }
+    STATUS current
+    DESCRIPTION "Cleared."
+    ::= { exampleAlarmNotifsPrefix 5 }
+
+exampleAlarmHeartBeat NOTIFICATION-TYPE
+    STATUS current
+    DESCRIPTION "Heartbeat."
+    ::= { exampleAlarmNotifsPrefix 20 }
+
+exampleAlarmListRebuilt NOTIFICATION-TYPE
+    STATUS current
+    DESCRIPTION "Resynchronise."
+    ::= { exampleAlarmNotifsPrefix 30 }
+
+END

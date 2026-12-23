@@ -38,6 +38,10 @@ class Instruments:
                                             registry=r)
         self.interface_supported = Gauge("smo_interface_supported", "Capability discovery result: 1 supported, "
                                          "0 not offered or not reachable", ["source", "interface"], registry=r)
+        self.interface_configured = Gauge("smo_interface_configured", "1 when the connector is set up to use the "
+                                          "interface, 0 when it is turned off or not configured (then "
+                                          "smo_interface_supported says nothing about the source)",
+                                          ["source", "interface"], registry=r)
         self.collection_duration = Histogram("smo_collection_duration_seconds", "Duration of one collection cycle",
                                              ["source", "interface"], registry=r,
                                              buckets=(0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60))

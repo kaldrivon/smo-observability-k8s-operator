@@ -183,6 +183,7 @@ class Runtime:
             caps[k] = c
             self.m.interface_supported.labels(self.settings.source.id, k).set(
                 1 if c.status in ("supported", "listening") else 0)
+            self.m.interface_configured.labels(self.settings.source.id, k).set(0 if c.status == "not_configured" else 1)
             if c.status in TRANSIENT | {"tls_error", "unauthorized"}:
                 self.m.interface_up.labels(self.settings.source.id, k).set(0)     # discovery could not reach it
             if prev is None or prev.status != c.status:

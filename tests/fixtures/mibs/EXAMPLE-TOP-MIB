@@ -1,0 +1,6 @@
+-- SYNTHETIC test MIB: the example enterprise's top node (arc 99999 is not a real enterprise number assignment).
+EXAMPLE-TOP-MIB DEFINITIONS ::= BEGIN
+IMPORTS enterprises FROM SNMPv2-SMI;
+example        OBJECT IDENTIFIER ::= { enterprises 99999 }
+exampleModules OBJECT IDENTIFIER ::= { example 10 }
+END

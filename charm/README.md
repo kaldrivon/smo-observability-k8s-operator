@@ -133,7 +133,8 @@ lists all of them with descriptions; [CONFIGURATION](https://github.com/kaldrivo
 - Alarms over SNMP (traps and informs from an element manager's FM SNMP northbound interface or a network
   function, any vendor): `snmp-enabled`, `snmp-v3-user` (keys `snmp-auth-key`, `snmp-priv-key`) or `snmp-allow-v2c`
   (key `snmp-community`), `snmp-port` (UDP, default 1162), `snmp-mapping` (YAML describing the sender's MIB; empty
-  uses IETF RFC 3877). Works without `smo-url` too: then the charm is an SNMP alarm receiver only
+  uses IETF RFC 3877; the `draft-snmp-mapping` action drafts it from the sender's MIB files). Works without
+  `smo-url` too: then the charm is an SNMP alarm receiver only
 - Fewer series: `measurement-allowlist`, `max-pm-series`, `pm-per-object`
 - Reach the system through the model's web proxy: `use-juju-proxy=true` (the model's `juju-https-proxy` and `juju-no-proxy`)
 - Active-standby: `ha-mode=kubernetes-lease`, deployed with `--trust`, `juju add-unit`
@@ -150,6 +151,7 @@ change only the connector's own trust store.
 - `discover-capabilities`: which standard interfaces the system offers
 - `show-enabled-interfaces`: which standardized interfaces the connector uses, as its discovery found them (also those found from `smo-url`)
 - `validate-config`: whether the rendered connector configuration is valid
+- `draft-snmp-mapping mibs=...`: drafts an `snmp-mapping` from a sender's alarm MIB (offline); review it before use
 - `show-collection-statistics`, `show-subscription-status`: collection, notification, file and stream counters
 - `reconcile-alarms`: re-reads the full alarm list now
 - `show-standards-coverage`: the standard behind each interface and its status

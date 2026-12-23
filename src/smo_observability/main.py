@@ -145,6 +145,18 @@ def _stream_target(path: str) -> int:
 NO_WS_PING = {"ws_ping_interval": None, "ws_ping_timeout": None}
 
 
+def _draft_mapping(paths: list[str]) -> int:
+    from pathlib import Path
+
+    from .adapters.snmp.mib import draft_yaml
+    texts = []
+    for p in paths:
+        for f in (sorted(x for x in Path(p).rglob("*") if x.is_file()) if Path(p).is_dir() else [Path(p)]):
+            texts.append(f.read_text(encoding="utf-8", errors="replace"))
+    print(draft_yaml(texts))
+    return 0
+
+
 def cli(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="smo-observability", description="Kaldrivon SMO Observability Connector")
     p.add_argument("--version", action="version", version=__version__)
@@ -158,7 +170,12 @@ def cli(argv: list[str] | None = None) -> int:
     fc = sub.add_parser("fetch-certificate", help="show the certificate a server presents, for the operator to confirm "
                                                    "its fingerprint before trusting it (reads only the certificate)")
     fc.add_argument("--url", required=True)
+    dm = sub.add_parser("snmp-draft-mapping", help="draft snmp.mapping from the MIB files of one sender "
+                                                   "(offline; review the result before using it)")
+    dm.add_argument("mibs", nargs="+", help="MIB files or directories (all modules the sender's alarm MIB imports)")
     a = p.parse_args(argv)
+    if a.cmd == "snmp-draft-mapping":
+        return _draft_mapping(a.mibs)
     if a.cmd == "fetch-certificate":
         from .security.fetchcert import fetch
         try:

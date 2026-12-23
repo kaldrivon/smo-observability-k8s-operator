@@ -237,3 +237,12 @@ async def test_heartbeat_timeout_marks_the_interface_down(runtime_factory, snmp_
     rt._stop.set()
     await task
     await rt.client.aclose()
+
+
+async def test_interfaces_not_set_up_are_marked_not_configured(runtime_factory):
+    """Dashboard 20 shows NOT USED from smo_interface_configured 0 (not a red NO about the source)."""
+    rt = runtime_factory()
+    await rt.rediscover()
+    conf = {l["interface"]: v for l, v in samples(rt, "smo_interface_configured")}
+    assert conf["snmp-fm-notifications"] == 0 and conf["3gpp-fault-mns"] == 1
+    await rt.client.aclose()

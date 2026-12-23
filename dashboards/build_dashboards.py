@@ -450,7 +450,10 @@ def standards() -> D:
     d = D("20", "Which standardized interfaces the source offers (capability discovery) and whether the connector "
           "can reach them now. 'Supported' means the interface answered in the standard's shape; it does not mean "
           "certified conformance.", DS_VARS + [SOURCE])
-    d.panel("table", "Interface status", [inst('max by (interface) (smo_interface_supported{source=~"$source"})'),
+    # Offered: 1 YES, 0 NO, 2 NOT USED (the connector is not set up for it: says nothing about the source)
+    d.panel("table", "Interface status", [inst('(max by (interface) (smo_interface_supported{source=~"$source"}) + 2 * '
+                                               '(1 - max by (interface) (smo_interface_configured{source=~"$source"}))) '
+                                               'or max by (interface) (smo_interface_supported{source=~"$source"})'),
                                           inst('max by (interface) (smo_interface_up{source=~"$source"})'),
                                           inst('time() - max by (interface) (max_over_time(smo_interface_last_success_timestamp_seconds{source=~"$source"}[7d]) ' + RUNNING + ')')],
             w=24, h=9, transformations=[{"id": "merge"}, {"id": "organize", "options": {
@@ -459,7 +462,8 @@ def standards() -> D:
                                  "Value #C": "Seconds since last success"}}}],
             overrides=[{"matcher": {"id": "byRegexp", "options": "Offered|Reachable"}, "properties": [
                 {"id": "mappings", "value": [{"type": "value", "options": {"1": {"text": "YES", "color": "green"},
-                                                                           "0": {"text": "NO", "color": "red"}}},
+                                                                           "0": {"text": "NO", "color": "red"},
+                                                                           "2": {"text": "NOT USED", "color": "#808080"}}},
                                              {"type": "special", "options": {"match": "null", "result": {
                                                  "text": "-", "color": "transparent"}}}]},
                 {"id": "custom.cellOptions", "value": {"type": "color-background"}}]},
@@ -479,9 +483,9 @@ def standards() -> D:
         "| r1-dme | O-RAN R1 data management and exposure (R1AP) | Alarm records and VES events in R1 data |\n"
         "| snmp-fm-notifications | SNMP traps and informs: IETF RFC 3877, or a mapping of the sender's MIB | "
         "Alarms (source <id>-snmp) |\n\n"
-        "An interface shown as not offered is not provided by this management system, not configured in the "
-        "connector, or cannot be reached right now (then Reachable is NO too); the connector collects through the "
-        "others. '-' under Reachable: the connector sends no requests to that interface (not configured, or the "
+        "NOT USED: the connector is not set up for that interface (turned off, or an option such as alarm-list-dn "
+        "is not set); it says nothing about the management system. NO: the management system does not offer it, "
+        "or it cannot be reached right now (then Reachable is NO too); the connector collects through the others. '-' under Reachable: the connector sends no requests to that interface (not configured, or the "
         "management system sends to the connector, as with VES).")})
     d.panel("timeseries", "Reachability history", [q('smo_interface_up{source=~"$source"}', "{{interface}}")], w=24, h=8,
             field_extra={"min": 0, "max": 1, "custom": {"lineInterpolation": "stepAfter"}})

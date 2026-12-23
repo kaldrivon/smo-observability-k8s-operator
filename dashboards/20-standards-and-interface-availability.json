@@ -91,7 +91,7 @@
       },
       "targets": [
         {
-          "expr": "max by (interface) (smo_interface_supported{source=~\"$source\"})",
+          "expr": "(max by (interface) (smo_interface_supported{source=~\"$source\"}) + 2 * (1 - max by (interface) (smo_interface_configured{source=~\"$source\"}))) or max by (interface) (smo_interface_supported{source=~\"$source\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -151,6 +151,10 @@
                       "0": {
                         "text": "NO",
                         "color": "red"
+                      },
+                      "2": {
+                        "text": "NOT USED",
+                        "color": "#808080"
                       }
                     }
                   },
@@ -230,7 +234,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "| Interface | Specification | Data |\n|---|---|---|\n| 3gpp-fault-mns | 3GPP TS 28.532 Fault Supervision MnS | Active alarms, notifications |\n| 3gpp-prov-mns | 3GPP TS 28.532 Provisioning MnS, TS 28.622 NRM | Allowlisted MO attributes, intent reports |\n| 3gpp-file-data-reporting-mns | 3GPP TS 28.532 + TS 32.435 XML | PM measurement files |\n| tmf639-resource-inventory | TM Forum TMF639 v4 | Network function list |\n| tmf642-alarm-management | TM Forum TMF642 v4 | Active alarms, events (alternative alarm source) |\n| ves-event-listener | ONAP VES 7.x (open-source specification) | Pushed measurements |\n| 3gpp-intent-report | 3GPP TS 28.312 | Intent fulfilment |\n| 3gpp-alarm-list | 3GPP TS 28.111 alarm list over the Provisioning MnS (Rel-18 onwards, O-RAN R1 fault management) | Active alarms (alternative alarm source) |\n| sftp-pm-files | 3GPP TS 32.435 files read from an SFTP directory | PM measurement files |\n| r1-dme | O-RAN R1 data management and exposure (R1AP) | Alarm records and VES events in R1 data |\n| snmp-fm-notifications | SNMP traps and informs: IETF RFC 3877, or a mapping of the sender's MIB | Alarms (source <id>-snmp) |\n\nAn interface shown as not offered is not provided by this management system, not configured in the connector, or cannot be reached right now (then Reachable is NO too); the connector collects through the others. '-' under Reachable: the connector sends no requests to that interface (not configured, or the management system sends to the connector, as with VES)."
+        "content": "| Interface | Specification | Data |\n|---|---|---|\n| 3gpp-fault-mns | 3GPP TS 28.532 Fault Supervision MnS | Active alarms, notifications |\n| 3gpp-prov-mns | 3GPP TS 28.532 Provisioning MnS, TS 28.622 NRM | Allowlisted MO attributes, intent reports |\n| 3gpp-file-data-reporting-mns | 3GPP TS 28.532 + TS 32.435 XML | PM measurement files |\n| tmf639-resource-inventory | TM Forum TMF639 v4 | Network function list |\n| tmf642-alarm-management | TM Forum TMF642 v4 | Active alarms, events (alternative alarm source) |\n| ves-event-listener | ONAP VES 7.x (open-source specification) | Pushed measurements |\n| 3gpp-intent-report | 3GPP TS 28.312 | Intent fulfilment |\n| 3gpp-alarm-list | 3GPP TS 28.111 alarm list over the Provisioning MnS (Rel-18 onwards, O-RAN R1 fault management) | Active alarms (alternative alarm source) |\n| sftp-pm-files | 3GPP TS 32.435 files read from an SFTP directory | PM measurement files |\n| r1-dme | O-RAN R1 data management and exposure (R1AP) | Alarm records and VES events in R1 data |\n| snmp-fm-notifications | SNMP traps and informs: IETF RFC 3877, or a mapping of the sender's MIB | Alarms (source <id>-snmp) |\n\nNOT USED: the connector is not set up for that interface (turned off, or an option such as alarm-list-dn is not set); it says nothing about the management system. NO: the management system does not offer it, or it cannot be reached right now (then Reachable is NO too); the connector collects through the others. '-' under Reachable: the connector sends no requests to that interface (not configured, or the management system sends to the connector, as with VES)."
       }
     },
     {

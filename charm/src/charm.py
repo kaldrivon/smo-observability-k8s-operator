@@ -190,6 +190,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             "trust_producer_certificate",
             "forget_producer_certificate",
             "show_stream_target",
+            "draft_snmp_mapping",
         ):
             self.framework.observe(getattr(self.on, f"{name}_action"), getattr(self, f"_act_{name}"))
 
@@ -862,6 +863,25 @@ class SmoObservabilityCharm(ops.CharmBase):
     def _act_discover_capabilities(self, event: ops.ActionEvent) -> None:
         if self._need_workload(event):
             event.set_results({"result": self._cli("discover")})
+
+    def _act_draft_snmp_mapping(self, event: ops.ActionEvent) -> None:
+        if not self._need_workload(event):
+            return
+        text = str(event.params.get("mibs") or "")
+        if "DEFINITIONS" not in text:
+            event.fail("mibs holds no MIB module (expected text with 'DEFINITIONS ::= BEGIN')")
+            return
+        path = f"{STATE_DIR}/mib-draft/input.mib"
+        self.container.push(path, text, make_dirs=True, permissions=0o600)
+        proc = self.container.exec(["smo-observability", "snmp-draft-mapping", path], timeout=60)
+        try:
+            out, _ = proc.wait_output()
+        except ops.pebble.ExecError as e:
+            event.fail(((e.stdout or "") + (e.stderr or ""))[-2000:])
+            return
+        finally:
+            self.container.remove_path(f"{STATE_DIR}/mib-draft", recursive=True)
+        event.set_results({"mapping": out})
 
     def _act_validate_config(self, event: ops.ActionEvent) -> None:
         if self._need_workload(event):

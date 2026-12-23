@@ -27,6 +27,7 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_intent_fulfilled` | gauge | intent, source | 1 FULFILLED, 0 NOT_FULFILLED (absent: no report) |
 | `smo_intent_target_achieved_value` | gauge | expectation, intent, source, target | targetAchievedValue as reported |
 | `smo_intent_target_fulfilled` | gauge | expectation, intent, source, target | 1 FULFILLED, 0 NOT_FULFILLED |
+| `smo_interface_configured` | gauge | interface, source | 1 when the connector is set up to use the interface, 0 when it is turned off or not configured (then smo_interface_supported says nothing about the source) |
 | `smo_interface_last_success_timestamp_seconds` | gauge | interface, source | Unix time of the last successful collection |
 | `smo_interface_supported` | gauge | interface, source | Capability discovery result: 1 supported, 0 not offered or not reachable |
 | `smo_interface_up` | gauge | interface, source | 1 when the last request to this standardized interface succeeded, 0 when it failed. Describes reachability from the connector only. |

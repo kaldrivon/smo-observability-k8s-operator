@@ -712,3 +712,28 @@ def test_snmp_problems_block(tmp_path):
     assert "list of OIDs" in status(**{"snmp-allow-v2c": True, "snmp-mapping": "raise_notifications: [abc]"}).message
     blocked = status(**{"snmp-v3-user": "u"})
     assert "snmp-auth-key" in blocked.message and "snmp-priv-key" in blocked.message
+
+
+def test_draft_snmp_mapping_runs_the_connector_offline(tmp_path):
+    draft = "# Draft snmp.mapping from: EXAMPLE-ALARM-MIB\nraise_notifications: []\n"
+    con = testing.Container(
+        "connector",
+        can_connect=True,
+        mounts={"state": testing.Mount(location="/var/lib/smo-observability", source=tmp_path)},
+        execs={testing.Exec(["smo-observability", "snmp-draft-mapping"], stdout=draft)},
+    )
+    c = ctx()
+    mib = "EXAMPLE-ALARM-MIB DEFINITIONS ::= BEGIN END"
+    c.run(c.on.action("draft-snmp-mapping", params={"mibs": mib}), testing.State(containers={con}))
+    assert c.action_results == {"mapping": draft}
+    assert not (tmp_path / "mib-draft").exists()  # the MIB text is not kept
+
+
+def test_draft_snmp_mapping_refuses_non_mib_text(tmp_path):
+    import pytest
+
+    c = ctx()
+    with pytest.raises(testing.ActionFailed):
+        c.run(
+            c.on.action("draft-snmp-mapping", params={"mibs": "hello"}), testing.State(containers={container(tmp_path)})
+        )

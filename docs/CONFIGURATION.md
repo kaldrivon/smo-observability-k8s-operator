@@ -131,6 +131,19 @@ snmp:
       event_time: 1.3.6.1.4.1.99999.1.5
 ```
 
+**Drafting the mapping from a MIB.** `smo-observability snmp-draft-mapping <files or directories>` (charm:
+action `draft-snmp-mapping`) reads the sender's MIB modules offline and prints a proposed mapping. Give the alarm
+MIB and the modules it imports from (SNMPv2-SMI, SNMPv2-TC and SNMPv2-MIB roots are built in); MIBs of one sender
+per draft, because the fields describe one MIB. It resolves every OID, classifies notifications by their names
+(…Clear…/…Cleared → clear; …Critical/Major/Minor/Warning/Indeterminate… → `severity_by_notification`;
+…HeartBeat/KeepAlive… → heartbeat; other …Alarm…/…Fault…/…Active… → raise) and picks fields from the
+notifications' objects by name and syntax (ItuPerceivedSeverity or …Severity → severity; DateAndTime → event_time;
+…AlarmId… → alarm_id; …ManagedObject…/…ResourceId…/…Source… → managed_object; …SpecificProblem…, …ProbableCause…,
+…EventType…/…AlarmType…, …AdditionalText…). An INTEGER severity with labels gives `severity_values`. The draft
+lists every OID with its MIB name, and what it could not decide (notifications it left out, unresolved OIDs,
+missing fields): review it before use. SMIv1 TRAP-TYPEs get their SNMPv2 OIDs (RFC 3584); SNMPv1 itself is still
+not accepted, so the sender must send them as SNMPv2c or SNMPv3.
+
 A notification the mapping does not cover is counted (`smo_snmp_notifications_total{result="unmapped"}`) and
 logged once per notification type as `snmp.notification_unmapped`, with its snmpTrapOID and varbind OIDs (not the
 values): what you need to write the mapping. Active SNMP alarms are kept in `state_dir`, because a trap-only

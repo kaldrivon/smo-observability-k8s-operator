@@ -355,6 +355,17 @@ actions:
   validate-config:
     description: Validate the rendered connector configuration.
     additionalProperties: false
+  draft-snmp-mapping:
+    description: >-
+      Draft an snmp-mapping from the alarm MIB of one SNMP sender (offline; nothing is sent anywhere). Give the
+      MIB module text, with the modules it imports from (several modules in one text are fine). The result names
+      every OID it used; review it, then set it with juju config snmp-mapping.
+    params:
+      mibs:
+        type: string
+        description: The MIB text (one or more modules).
+    required: [mibs]
+    additionalProperties: false
   show-collection-statistics:
     description: Show collection, notification, PM file and PM stream counters.
     additionalProperties: false
