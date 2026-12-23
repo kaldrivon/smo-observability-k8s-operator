@@ -58,6 +58,11 @@ def main() -> int:
     for where, e, ds in exprs:
         if not balanced(e):
             errors.append(f"{where}: unbalanced brackets or quotes")
+        # PromQL and LogQL double-quoted strings follow Go escaping: only \\ \" \n \t etc. A regex dot needs \\. or [.]
+        for s in re.findall(r'"((?:[^"\\]|\\.)*)"', e):
+            bad = [c for c in re.findall(r'\\(.)', s) if c not in '\\"abfnrtv01234567xuU']
+            if bad:
+                errors.append(f"{where}: invalid escape \\{bad[0]} in a quoted string (use \\\\{bad[0]} or [{bad[0]}])")
         if ds == "prometheus":
             for name in re.findall(r"\b(smo_[a-z_]+)", e):
                 if not exported(name):

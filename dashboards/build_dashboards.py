@@ -278,7 +278,7 @@ def fault() -> D:
     cols = ["Time", "event", "reason", "perceivedSeverity", "nf", "objectInstance", "specificProblem", "probableCause",
             "alarmType", "ackState", "additionalText", "source", "alarmId"]
     d.panel("table", "Alarm history (one row per event)",
-            [lq('{juju_application=~".+"} |= "smo_observability.events" | json | event=~"alarm\\..*" '
+            [lq('{juju_application=~".+"} |= "smo_observability.events" | json | event=~"alarm[.].*" '
                 '| source=~"$source" | perceivedSeverity=~"$severity|CLEARED" | nf=~"$nf"')],
             w=24, h=14, ds=LOKI,
             description="Every raise, change, acknowledgement, comment and clear in the selected time range, as the "

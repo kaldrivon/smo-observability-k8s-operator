@@ -25,6 +25,7 @@ def _logging(level: str) -> None:
     h.setFormatter(_JsonLog())
     logging.basicConfig(level=level, handlers=[h], force=True)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("asyncssh").setLevel(logging.WARNING)      # per-connection INFO lines every SFTP read
 
 
 async def _run(path: str) -> int:

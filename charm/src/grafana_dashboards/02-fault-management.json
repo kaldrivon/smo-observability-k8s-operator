@@ -775,7 +775,7 @@
       },
       "targets": [
         {
-          "expr": "{juju_application=~\".+\"} |= \"smo_observability.events\" | json | event=~\"alarm\\..*\" | source=~\"$source\" | perceivedSeverity=~\"$severity|CLEARED\" | nf=~\"$nf\"",
+          "expr": "{juju_application=~\".+\"} |= \"smo_observability.events\" | json | event=~\"alarm[.].*\" | source=~\"$source\" | perceivedSeverity=~\"$severity|CLEARED\" | nf=~\"$nf\"",
           "queryType": "range",
           "datasource": {
             "type": "loki",
