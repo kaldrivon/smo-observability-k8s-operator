@@ -134,7 +134,7 @@ checking Prometheus capacity.
 |---|---|
 | `set smo-url (the management system's https address)` | `juju config <app> smo-url=https://<host>:<port>` |
 | active "certificate not trusted: run the trust-producer-certificate action" | `juju run <app>/leader trust-producer-certificate`, compare the fingerprint, run again with `fingerprint=<value>` |
-| active "certificate changed or no longer trusted: …" | the management system presents a new certificate (renewed, or issued again for a new address). Check with the management system's administrator that the change is expected, compare fingerprints, then `trust-producer-certificate fingerprint=...`. Until then nothing is collected from it |
+| active "certificate changed or no longer trusted: …" | the management system presents a new certificate (renewed, or issued again for a new address). Check with the management system's administrator that the change is expected, compare fingerprints, then `trust-producer-certificate fingerprint=...`. Until then nothing is collected from it. Right after the management system restarted, wait 2 minutes first: a restart mid-handshake looks like a TLS error, and the connector checks again every minute while one lasts |
 | `… must start with https://` | plain HTTP is refused |
 | `set credentials-secret …` / `not found or not granted` | `juju add-secret`, `juju grant-secret`, `juju config credentials-secret=<uri>` |
 | `credentials-secret has no `token` value (missing or empty)` | the secret's `token` is empty or absent, for example a paste that did not land; update it again (check the file is not empty first). The running connector keeps the previous token meanwhile |

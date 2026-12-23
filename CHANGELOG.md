@@ -28,6 +28,9 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- **No Blocked status left over from a management system restart.** A TLS error (which is what a server restarting
+  mid-handshake looks like) is checked again within a minute, like an unreachable server, instead of an hour later.
+  A real certificate change still blocks until the new certificate is trusted.
 - **NF name found whichever level the inventory uses.** When an alarm's DN stops at MeContext while the inventory
   lists the NF's ManagedElement inside it, or the alarm names the ManagedElement while the inventory lists the
   MeContext, the Active alarms table still shows the inventory's NF name; a DN is never shown as a name.

@@ -51,7 +51,7 @@ MNS_PROBED = ("3gpp-fault-mns", "3gpp-alarm-list", "3gpp-file-data-reporting-mns
 SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
 R1_VES_SEEN_MAX = 20000    # VES events over R1 remembered so a repeated one-time answer is used once
 COVERAGE_GRACE_S = 180   # an alarm missing from one full interface this long is a producer problem, not timing
-RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable)
+RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable, TLS)
 
 
 class Runtime:
@@ -819,7 +819,9 @@ class Runtime:
             if self.leader:
                 with suppress(Exception):
                     await self.rediscover()
-            again = any(c.status in TRANSIENT for c in self.capabilities.values())
+            # a TLS error is checked again soon too: a server restarting mid-handshake looks like one. A real
+            # certificate change keeps failing, so the status (and the charm's Blocked) stays until it is trusted.
+            again = any(c.status in TRANSIENT | {"tls_error"} for c in self.capabilities.values())
             with suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=RETRY_DISCOVER_S if again else REDISCOVER_S)
 

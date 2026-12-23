@@ -168,3 +168,33 @@ async def test_pods_labelled_leader_and_standby_from_the_first_round(monkeypatch
     elect["app-1"]._set(True)                           # takeover
     await elect["app-1"]._label_task
     assert k.labels == {"app-1": "leader"}
+
+
+async def test_a_tls_error_is_checked_again_within_a_minute(runtime_factory, monkeypatch):
+    """A server restarting mid-handshake gives a TLS error; discovery runs again soon (as for 5xx or unreachable),
+    not an hour later, so an interface the connector does not poll does not keep the charm Blocked."""
+    import asyncio
+    from smo_observability import runtime as rtmod
+    from smo_observability.discovery.capabilities import Capability
+    rt = runtime_factory()
+    rt.leader = True
+    waits = []
+
+    async def rediscover():
+        rt.capabilities = {"tmf642-alarm-management": Capability("tmf642-alarm-management", "TMF642", None,
+                                                                  "tls_error" if not waits else "supported")}
+        return rt.capabilities
+    rt.rediscover = rediscover
+    real_wait_for = asyncio.wait_for
+
+    async def wait_for(aw, timeout):
+        waits.append(timeout)
+        if len(waits) == 2:
+            rt._stop.set()
+        aw.close()
+        raise asyncio.TimeoutError
+    monkeypatch.setattr(rtmod.asyncio, "wait_for", wait_for)
+    await rt._housekeeping()
+    monkeypatch.setattr(rtmod.asyncio, "wait_for", real_wait_for)
+    assert waits == [rtmod.RETRY_DISCOVER_S, rtmod.REDISCOVER_S]
+    await rt.client.aclose()
