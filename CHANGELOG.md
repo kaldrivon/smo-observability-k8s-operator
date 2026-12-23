@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — unreleased (on edge for testing)
+## 0.2.0 — 2026-12-23 (Charmhub revision 28, image resource revision 25)
 
 - **3GPP TS 28.111 alarm list.** Alarms can be read from an AlarmList with the Provisioning MnS, the form 3GPP uses
   from Release 18 onwards (the Fault Supervision MnS was moved out of TS 28.532) and O-RAN R1 uses for fault
