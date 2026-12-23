@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.2 — unreleased (on edge for testing)
+## 0.2.2 — 2026-12-23 (Charmhub revision 30, image resource revision 27)
 
 - **Installer: COS volumes that fit the lab VM.** 0.2.1 asked for 15 GB (Prometheus), 10 GB (Loki) and 2 GB
   (Grafana); the lab's local storage counts each volume's full size as used from the start, so on the 60 GB VM it
