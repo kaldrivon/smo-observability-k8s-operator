@@ -293,11 +293,15 @@ class StateCollector(Collector):
 
         def nf_name(nf: str) -> str:
             """The inventory's name for the NF: the element with this DN, else the one element directly inside it
-            (a DN that stops at MeContext while the inventory lists its ManagedElement); never a DN."""
+            (the alarm stops at MeContext, the inventory lists the ManagedElement), else the nearest element around
+            it (the other way round); never a DN."""
             n = names.get(nf)
             if not n:
                 inside = [v for dn, v in names.items() if dn.startswith(nf + ",") and "," not in dn[len(nf) + 1:]]
                 n = inside[0] if len(inside) == 1 else ""
+            if not n:      # the alarm names the ManagedElement inside the element the inventory lists (MeContext)
+                around = sorted((dn for dn in names if nf.startswith(dn + ",")), key=len)
+                n = names[around[-1]] if around else ""
             return n if n and "=" not in n else display_name(nf)
 
         def cut(v) -> str:

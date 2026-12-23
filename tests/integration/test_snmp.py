@@ -333,4 +333,9 @@ async def test_nf_name_found_for_an_alarm_dn_that_stops_at_mecontext(runtime_fac
         from_alarm_record("lab", "2", rec | {"objectInstance": "SubNetwork=DEMO,MeContext=X,ManagedElement=1,F=1"})])
     names = {l["alarm_id"]: l["nf_name"] for l, _ in samples(rt, "smo_alarm_active_raised_timestamp_seconds")}
     assert names == {"1": "DEMO-O-CU-CP", "2": "X"}
+    rt.inventory.replace([ManagedElement(dn="SubNetwork=DEMO,MeContext=O-DU", name="DEMO-O-DU")])
+    rt.alarms.reconcile([from_alarm_record("lab", "3", rec | {
+        "objectInstance": "SubNetwork=DEMO,MeContext=O-DU,ManagedElement=1,GNBDUFunction=1,NRCellDU=2"})])
+    names = {l["alarm_id"]: l["nf_name"] for l, _ in samples(rt, "smo_alarm_active_raised_timestamp_seconds")}
+    assert names["3"] == "DEMO-O-DU"
     await rt.client.aclose()
