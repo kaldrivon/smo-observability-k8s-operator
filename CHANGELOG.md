@@ -28,6 +28,9 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- **"Certificate changed" only when it is the certificate.** The charm blocks with "certificate changed or no
+  longer trusted" only for an address where no HTTPS interface works. A TLS error on one interface while others on
+  the same address work (the certificate is evidently trusted) shows as degraded, naming that interface.
 - **No Blocked status left over from a management system restart.** A TLS error (which is what a server restarting
   mid-handshake looks like) is checked again within a minute, like an unreachable server, instead of an hour later.
   A real certificate change still blocks until the new certificate is trusted.

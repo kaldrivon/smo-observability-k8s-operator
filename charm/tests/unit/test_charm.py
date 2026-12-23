@@ -431,6 +431,42 @@ def test_tls_error_without_a_stored_certificate_says_not_trusted(tmp_path, monke
     assert st == ops.BlockedStatus("certificate not trusted: run the trust-producer-certificate action")
 
 
+def test_tls_error_on_a_host_whose_other_interfaces_work_is_degraded_not_blocked(tmp_path, monkeypatch):
+    """The certificate is trusted (the alarm list works on that host); TMF642 on the same host drops its connection:
+    degraded, not 'certificate changed'. The same error on another host, where nothing works, still blocks."""
+    import charm as charm_mod
+
+    url = "https://smo:8770"
+    for other, expected in ((url, "active"), ("https://tmf.other:443", "blocked")):
+        caps = {
+            "leader": True,
+            "interfaces": {
+                "3gpp-alarm-list": {
+                    "status": "supported",
+                    "url": f"{url}/3GPPManagement/ProvMnS/v1800/X=1/AlarmList=1",
+                },
+                "tmf642-alarm-management": {"status": "tls_error", "url": f"{other}/tmf-api/alarm/v4/alarm"},
+            },
+        }
+        monkeypatch.setattr(charm_mod.SmoObservabilityCharm, "_capabilities", lambda self, c=caps: c)
+        s = secret()
+        peer = testing.PeerRelation(
+            "smo-peers",
+            local_app_data={"producer-certificate": json.dumps({"url": url, "sha256": "AA", "pem": CA1})},
+        )
+        st = testing.State(
+            leader=True,
+            containers={_running(tmp_path)},
+            secrets={s},
+            relations={peer},
+            config={"mns-root": f"{url}/3GPPManagement", "credentials-secret": s.id},
+        )
+        out = ctx().run(ctx().on.update_status(), st).unit_status
+        assert out.name == expected, out
+        if expected == "active":
+            assert "tmf642-alarm-management" in out.message
+
+
 def test_every_interface_down_is_blocked_some_down_is_degraded(tmp_path, monkeypatch):
     import charm as charm_mod
 

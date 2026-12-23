@@ -16,6 +16,7 @@ import os
 import re
 import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -46,6 +47,8 @@ DASHBOARD_21 = "src/grafana_dashboards_optional/21-cross-domain-service-assuranc
 PEER = "smo-peers"
 STREAM_KEY = "stream-target-secret"  # peer application data: random path segment of the stream target
 RECEIVE_CA = "receive-ca-cert"
+# interfaces that do not use the management system's HTTPS certificate
+NOT_HTTPS = frozenset({"sftp-pm-files", "snmp-fm-notifications", "ves"})
 # Pebble's Loki client uses Go's default TLS settings: it trusts the container's system store, and Go reads every
 # file in /etc/ssl/certs once per process. The CA must therefore be in place before the first push.
 RECEIVE_CA_PATH = "/etc/ssl/certs/kaldrivon-receive-ca.pem"
@@ -785,9 +788,18 @@ class SmoObservabilityCharm(ops.CharmBase):
             out.append(
                 ops.BlockedStatus("SFTP server's host key is not pm-sftp-host-key: compare it, then update the option")
             )
+
         # Nothing is collected until someone acts (trust the new certificate, or bring the management system back):
         # blocked, because it needs a human. Some interfaces failing while others work stays active ("degraded").
-        if any(v.get("status") == "tls_error" for v in ifs.values()):
+        # A certificate problem is only claimed for a host where no HTTPS interface works: while one does, its
+        # certificate is trusted, and a TLS error on another interface of that host (a connection dropped
+        # mid-answer) is a fault of that interface, shown as degraded. Unknown address: claimed, to be safe.
+        def host(v: dict) -> str | None:
+            return urllib.parse.urlsplit(str(v.get("url") or "")).netloc or None
+
+        hosts_ok = {host(ifs[k]) for k in ok if k not in NOT_HTTPS} - {None}
+        cert_bad = [k for k, v in ifs.items() if v.get("status") == "tls_error" and host(v) not in hosts_ok]
+        if cert_bad:
             if self._trusted_pem():
                 out.append(
                     ops.BlockedStatus(
