@@ -97,6 +97,30 @@
           "value": "$__all"
         },
         "options": []
+      },
+      {
+        "name": "interface",
+        "label": "Read through",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prometheusds}"
+        },
+        "query": {
+          "query": "label_values(smo_alarms_active{source=~\"($source)(-.*)?\"}, source)",
+          "refId": "interface"
+        },
+        "definition": "label_values(smo_alarms_active{source=~\"($source)(-.*)?\"}, source)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
       }
     ]
   },
@@ -445,7 +469,7 @@
     {
       "type": "table",
       "title": "Active alarms",
-      "description": "One row per active alarm, most severe first (at most cardinality.max_alarm_series; smo_alarm_active_not_listed counts the rest). An alarm read through several interfaces (alarm list, R1, VES, SNMP) is one row; 'Read through' lists them. NF name: from the inventory, when known. Raised: as the management system gave it. Read only: acknowledge or clear at the management system.",
+      "description": "One row per active alarm, most severe first (at most cardinality.max_alarm_series; smo_alarm_active_not_listed counts the rest). An alarm read through several interfaces (alarm list, R1, VES, SNMP) is one row; 'Read through' lists them. NF name: from the inventory, when known. Raised: as the management system gave it. The 'Read through' filter at the top keeps the alarms read through the chosen interfaces; it applies to this list only, the counts above are for the whole system. Read only: acknowledge or clear at the management system.",
       "id": 7,
       "datasource": {
         "type": "prometheus",
@@ -459,7 +483,7 @@
       },
       "targets": [
         {
-          "expr": "smo_alarm_active_raised_timestamp_seconds{source=~\"$source\",nf=~\"$nf\",severity=~\"$severity\"} * 1000",
+          "expr": "smo_alarm_active_raised_timestamp_seconds{source=~\"$source\",nf=~\"$nf\",severity=~\"$severity\",sources=~\"(.*, )?($interface)(, .*)?\"} * 1000",
           "legendFormat": "",
           "instant": true,
           "range": false,

@@ -634,7 +634,7 @@
     {
       "type": "stat",
       "title": "Intents not fulfilled",
-      "description": "Intents whose latest TS 28.312 IntentReport says NOT_FULFILLED (only configured reports).",
+      "description": "Intents whose latest TS 28.312 IntentReport says NOT_FULFILLED (only configured reports). 'none configured': the connector is not set up to read intent reports.",
       "id": 13,
       "datasource": {
         "type": "prometheus",
@@ -682,7 +682,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "No data"
+          "noValue": "none configured"
         },
         "overrides": []
       },

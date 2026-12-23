@@ -3,7 +3,7 @@
 #   docker run --rm -v $PWD/config.yaml:/etc/smo-observability/config.yaml <image> --verbose
 name: smo-observability
 base: ubuntu@24.04
-version: "0.2.0"
+version: "0.2.1"
 summary: Kaldrivon SMO Observability Connector
 description: Standards-based telecom observability connector for the Canonical Observability Stack.
 license: Apache-2.0

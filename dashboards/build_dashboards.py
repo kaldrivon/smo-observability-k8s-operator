@@ -116,6 +116,8 @@ DS_VARS = [var_ds("prometheusds", "prometheus", "Prometheus"), var_ds("lokids", 
 SOURCE = var_query("source", "Source", "label_values(smo_interface_supported, source)")
 NF = var_query("nf", "Network function", 'label_values(smo_managed_element_info{source=~"$source"}, nf)')
 NF_TYPE = var_query("nf_type", "NF type", 'label_values(smo_managed_element_info{source=~"$source"}, nf_type)')
+# The interfaces (alarm stores) of the selected management systems: "smo" (its alarm interface), "smo-r1", ...
+IFACE = var_query("interface", "Read through", 'label_values(smo_alarms_active{source=~"($source)(-.*)?"}, source)')
 SEV_VAR = {"name": "severity", "label": "Severity", "type": "custom", "multi": True, "includeAll": True,
            "allValue": ".*", "query": "CRITICAL,MAJOR,MINOR,WARNING,INDETERMINATE",
            "current": {"selected": True, "text": "All", "value": "$__all"},
@@ -203,7 +205,9 @@ def overview() -> D:
             description="Managed elements whose standardized operational state is disabled.")
     d.panel("stat", "Intents not fulfilled", [inst_series('count(smo_intent_fulfilled{source=~"$source"} == 0) or (count(smo_intent_fulfilled{source=~"$source"}) * 0)')],
             w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
-            description="Intents whose latest TS 28.312 IntentReport says NOT_FULFILLED (only configured reports).")
+            field_extra={"noValue": "none configured"},
+            description="Intents whose latest TS 28.312 IntentReport says NOT_FULFILLED (only configured reports). "
+            "'none configured': the connector is not set up to read intent reports.")
     freshness_panel(d, "Alarm data age", "smo_alarm_last_reconcile_timestamp_seconds")
     d.row("Trends")
     d.panel("timeseries", "Active alarms by severity", [q('sum by (severity) (smo_alarms_active_distinct{source=~"$source"}) or sum by (severity) (smo_alarms_active{source=~"$source"})', "{{severity}}")],
@@ -220,7 +224,7 @@ def fault() -> D:
           "TMF642, and when turned on R1, VES and SNMP), reconciled by the connector: counts, the list of active "
           "alarms, and their lifecycle from Loki events (alarm.new / changed / acknowledged / cleared). The "
           "connector never acknowledges or clears alarms.",
-          DS_VARS + [SOURCE, NF, SEV_VAR], refresh="30s")
+          DS_VARS + [SOURCE, NF, SEV_VAR, IFACE], refresh="30s")
     d.row("Now")
     d.panel("bargauge", "Active alarms by severity",
             [inst_series('sum by (severity) (smo_alarms_active_distinct{source=~"$source",severity=~"$severity"}) or '
@@ -240,11 +244,13 @@ def fault() -> D:
     hide = {k: True for k in ("Time", "__name__", "instance", "job", "juju_application", "juju_charm", "juju_model",
                               "juju_model_uuid", "juju_unit")}
     d.panel("table", "Active alarms", [inst('smo_alarm_active_raised_timestamp_seconds{source=~"$source",nf=~"$nf",'
-                                            'severity=~"$severity"} * 1000')],
+                                            'severity=~"$severity",sources=~"(.*, )?($interface)(, .*)?"} * 1000')],
             w=24, h=12, description="One row per active alarm, most severe first (at most cardinality.max_alarm_series; "
             "smo_alarm_active_not_listed counts the rest). An alarm read through several interfaces (alarm list, R1, "
             "VES, SNMP) is one row; 'Read through' lists them. NF name: from the inventory, when known. Raised: as "
-            "the management system gave it. Read only: acknowledge or clear at the management system.",
+            "the management system gave it. The 'Read through' filter at the top keeps the alarms read through the "
+            "chosen interfaces; it applies to this list only, the counts above are for the whole system. Read only: "
+            "acknowledge or clear at the management system.",
             transformations=[{"id": "organize", "options": {
                 "excludeByName": hide,
                 "indexByName": {"severity": 0, "nf_name": 1, "nf": 2, "object": 3, "specific_problem": 4,

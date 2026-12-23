@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1 — unreleased (on edge for testing)
+
+- **Installer: COS Lite from stable channels.** The lab installer now deploys COS Lite with Canonical's released
+  deployment module (tag `tf-cos-lite-3.1.4`, risk `stable`), not its development branch on edge channels.
+- **Installer: room for data.** A new COS gets 15 GB for Prometheus, 10 GB for Loki and 2 GB for Grafana instead of
+  1 GB each, which Prometheus filled within days. An existing COS deployment is left exactly as it is.
+- **Installer: readable progress.** While waiting, it prints one line whenever something changes, naming the units
+  still starting and why, instead of a repeated "waiting" line.
+- **Installer: no surprises at the end.** Before the long part it says what the last step needs (the management
+  system's UI, a SUBSCRIBE token, optionally an OPERATE token, a CA file to import). The menu path in the last step
+  is corrected (Northbound > API & Webhooks).
+- **Dashboard 02: "Read through" filter** keeps the alarms read through the chosen interfaces (for example only R1).
+  It applies to the Active alarms list; the counts stay for the whole system.
+- **Dashboard 01: "Intents not fulfilled"** says "none configured" when the connector is not set up to read intent
+  reports, instead of an empty panel.
+
 ## 0.2.0 — 2026-12-23 (Charmhub revision 28, image resource revision 25)
 
 - **3GPP TS 28.111 alarm list.** Alarms can be read from an AlarmList with the Provisioning MnS, the form 3GPP uses
