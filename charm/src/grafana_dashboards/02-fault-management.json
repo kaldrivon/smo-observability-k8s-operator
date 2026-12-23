@@ -143,7 +143,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (severity) (smo_alarms_active{source=~\"$source\",severity=~\"$severity\"})",
+          "expr": "sum by (severity) (smo_alarms_active_distinct{source=~\"$source\",severity=~\"$severity\"}) or sum by (severity) (smo_alarms_active{source=~\"$source\",severity=~\"$severity\"})",
           "legendFormat": "{{severity}}",
           "instant": true,
           "range": false,
@@ -264,7 +264,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (severity) (smo_alarms_unacknowledged{source=~\"$source\",severity=~\"$severity\"})",
+          "expr": "sum by (severity) (smo_alarms_unacknowledged_distinct{source=~\"$source\",severity=~\"$severity\"}) or sum by (severity) (smo_alarms_unacknowledged{source=~\"$source\",severity=~\"$severity\"})",
           "legendFormat": "{{severity}}",
           "instant": true,
           "range": false,
@@ -445,7 +445,7 @@
     {
       "type": "table",
       "title": "Active alarms",
-      "description": "One row per active alarm, most severe first (at most cardinality.max_alarm_series; smo_alarm_active_not_listed counts the rest). Raised: as the management system gave it. Read only: acknowledge or clear at the management system.",
+      "description": "One row per active alarm, most severe first (at most cardinality.max_alarm_series; smo_alarm_active_not_listed counts the rest). An alarm read through several interfaces (alarm list, R1, VES, SNMP) is one row; 'Read through' lists them. NF name: from the inventory, when known. Raised: as the management system gave it. Read only: acknowledge or clear at the management system.",
       "id": 7,
       "datasource": {
         "type": "prometheus",
@@ -582,27 +582,31 @@
             },
             "indexByName": {
               "severity": 0,
-              "nf": 1,
-              "object": 2,
-              "specific_problem": 3,
-              "probable_cause": 4,
-              "alarm_type": 5,
-              "ack_state": 6,
-              "Value": 7,
-              "source": 8,
-              "alarm_id": 9
+              "nf_name": 1,
+              "nf": 2,
+              "object": 3,
+              "specific_problem": 4,
+              "probable_cause": 5,
+              "alarm_type": 6,
+              "ack_state": 7,
+              "Value": 8,
+              "alarm_id": 9,
+              "sources": 10,
+              "source": 11
             },
             "renameByName": {
               "severity": "Severity",
-              "nf": "Network function",
+              "nf_name": "NF name",
+              "nf": "Network function (DN)",
               "object": "Managed object",
               "specific_problem": "Specific problem",
               "probable_cause": "Probable cause",
               "alarm_type": "Type",
               "ack_state": "Acknowledged",
               "Value": "Raised",
-              "source": "Source",
-              "alarm_id": "Alarm ID"
+              "alarm_id": "Alarm ID",
+              "sources": "Read through",
+              "source": "Source"
             }
           }
         }
@@ -638,7 +642,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (nf, severity) (smo_alarms_active_by_nf{source=~\"$source\",nf=~\"$nf\",severity=~\"$severity\"})",
+          "expr": "count by (nf, severity) (smo_alarm_active_raised_timestamp_seconds{source=~\"$source\",nf=~\"$nf\",severity=~\"$severity\"}) or sum by (nf, severity) (smo_alarms_active_by_nf{source=~\"$source\",nf=~\"$nf\",severity=~\"$severity\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,

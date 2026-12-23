@@ -87,6 +87,11 @@ class Instruments:
                                  "connector uses", ["certificate"], registry=r)
 
 
+def _last_change(a) -> float:
+    t = a.changed or a.raised
+    return t.timestamp() if t else 0.0
+
+
 class StateCollector(Collector):
     """Renders the current state at scrape time (no per-scrape network I/O)."""
 
@@ -219,31 +224,57 @@ class StateCollector(Collector):
 
     @staticmethod
     def _alarm_list(rt) -> Iterable:
-        """One series per active alarm (bounded), so Grafana can list them. Value: raise time (0 if unknown)."""
+        """The active alarms of this management system, each once: an alarm read through several interfaces (the
+        alarm list and R1 alarm records, say) is one row with all its sources, matched by alarm ID and network
+        function. One series per alarm (bounded; value: raise time, 0 if unknown), and distinct counts."""
+        system = rt.settings.source.id
+        rank = {"CRITICAL": 0, "MAJOR": 1, "MINOR": 2, "WARNING": 3, "INDETERMINATE": 4}
+        merged: dict[tuple, tuple] = {}            # (alarm_id, nf) -> (alarm, sources)
+        stores = rt.alarm_stores()
+        for st in stores:
+            for a in st.active.values():
+                key = (a.alarm_id, a.nf)
+                cur = merged.get(key)
+                if cur is None:
+                    merged[key] = (a, [st.source])
+                else:
+                    merged[key] = (max(cur[0], a, key=_last_change), cur[1] + [st.source])  # the newest state
+        counts = GaugeMetricFamily("smo_alarms_active_distinct", "Active alarms of the management system, each "
+                                   "counted once over all interfaces it was read through", labels=["source", "severity"])
+        unack = GaugeMetricFamily("smo_alarms_unacknowledged_distinct", "Active unacknowledged alarms, each counted "
+                                  "once over all interfaces", labels=["source", "severity"])
+        if any(st.active or st.last_sync for st in stores):
+            c = {s: 0 for s in rank}
+            u = {s: 0 for s in rank}
+            for a, _ in merged.values():
+                c[a.severity] = c.get(a.severity, 0) + 1
+                if a.ack_state != "ACKNOWLEDGED":
+                    u[a.severity] = u.get(a.severity, 0) + 1
+            for s in rank:
+                counts.add_metric([system, s], c[s])
+                unack.add_metric([system, s], u[s])
+        yield from (counts, unack)
         limit = rt.settings.cardinality.max_alarm_series
         if not limit:
             return
-        rank = {"CRITICAL": 0, "MAJOR": 1, "MINOR": 2, "WARNING": 3, "INDETERMINATE": 4}
         info = GaugeMetricFamily("smo_alarm_active_raised_timestamp_seconds", "One active alarm (labels describe it; "
                                  "value: raise time, 0 when not known). At most cardinality.max_alarm_series",
-                                 labels=["source", "alarm_id", "nf", "object", "severity", "specific_problem",
-                                         "probable_cause", "alarm_type", "ack_state"])
+                                 labels=["source", "sources", "alarm_id", "nf", "nf_name", "object", "severity",
+                                         "specific_problem", "probable_cause", "alarm_type", "ack_state"])
         dropped = GaugeMetricFamily("smo_alarm_active_not_listed", "Active alarms left out of "
                                     "smo_alarm_active_raised_timestamp_seconds (over cardinality.max_alarm_series)",
                                     labels=["source"])
-        alarms = [a for st in rt.alarm_stores() for a in st.active.values()]
-        alarms.sort(key=lambda a: (rank.get(a.severity, 9), -(a.raised.timestamp() if a.raised else 0)))
+        rows = sorted(merged.values(), key=lambda r: (rank.get(r[0].severity, 9),
+                                                      -(r[0].raised.timestamp() if r[0].raised else 0)))
+        names = {dn: e.name for dn, e in rt.inventory.elements.items()}
 
         def cut(v) -> str:
             return str(v or "")[:200]
-        for a in alarms[:limit]:
-            info.add_metric([a.source, cut(a.alarm_id), cut(a.nf), cut(a.object_instance), a.severity,
-                             cut(a.specific_problem), cut(a.probable_cause), cut(a.alarm_type), cut(a.ack_state)],
+        for a, srcs in rows[:limit]:
+            info.add_metric([system, ", ".join(sorted(set(srcs))), cut(a.alarm_id), cut(a.nf), cut(names.get(a.nf, "")),
+                             cut(a.object_instance), a.severity, cut(a.specific_problem), cut(a.probable_cause),
+                             cut(a.alarm_type), cut(a.ack_state)],
                             a.raised.timestamp() if a.raised else 0)
-        left: dict[str, int] = {}
-        for a in alarms[limit:]:
-            left[a.source] = left.get(a.source, 0) + 1
-        for st in rt.alarm_stores():
-            if st.active or st.last_sync:
-                dropped.add_metric([st.source], left.get(st.source, 0))
+        if any(st.active or st.last_sync for st in stores):
+            dropped.add_metric([system], max(0, len(rows) - limit))
         yield from (info, dropped)

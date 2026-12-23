@@ -139,7 +139,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (severity) (smo_alarms_active{source=~\"$source\"})",
+          "expr": "sum by (severity) (smo_alarms_active_distinct{source=~\"$source\"}) or sum by (severity) (smo_alarms_active{source=~\"$source\"})",
           "legendFormat": "{{severity}}",
           "range": true,
           "datasource": {

@@ -190,7 +190,7 @@ def overview() -> D:
             "last started.")
     d.row("Faults")
     for s, c in SEV[:4]:
-        d.panel("stat", f"{s.title()} alarms", [inst_series(f'sum(smo_alarms_active{{source=~"$source",severity="{s}"}})')],
+        d.panel("stat", f"{s.title()} alarms", [inst_series(f'sum(smo_alarms_active_distinct{{source=~"$source",severity="{s}"}}) or sum(smo_alarms_active{{source=~"$source",severity="{s}"}})')],
                 w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": c, "value": 1}],
                 options={"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["last"]}},
                 description=f"Active alarms with perceivedSeverity {s}, as last read. While Connection is DOWN this "
@@ -206,7 +206,7 @@ def overview() -> D:
             description="Intents whose latest TS 28.312 IntentReport says NOT_FULFILLED (only configured reports).")
     freshness_panel(d, "Alarm data age", "smo_alarm_last_reconcile_timestamp_seconds")
     d.row("Trends")
-    d.panel("timeseries", "Active alarms by severity", [q('sum by (severity) (smo_alarms_active{source=~"$source"})', "{{severity}}")],
+    d.panel("timeseries", "Active alarms by severity", [q('sum by (severity) (smo_alarms_active_distinct{source=~"$source"}) or sum by (severity) (smo_alarms_active{source=~"$source"})', "{{severity}}")],
             w=12, h=8, overrides=sev_overrides(), field_extra={"custom": {"stacking": {"mode": "normal"}, "fillOpacity": 30}})
     d.panel("timeseries", "Standardized interface reachability", [q('smo_interface_up{source=~"$source"}', "{{interface}}")],
             w=12, h=8, description="1 = last request succeeded. Reachability from the connector only; not the "
@@ -223,12 +223,14 @@ def fault() -> D:
           DS_VARS + [SOURCE, NF, SEV_VAR], refresh="30s")
     d.row("Now")
     d.panel("bargauge", "Active alarms by severity",
-            [inst_series('sum by (severity) (smo_alarms_active{source=~"$source",severity=~"$severity"})', "{{severity}}")],
+            [inst_series('sum by (severity) (smo_alarms_active_distinct{source=~"$source",severity=~"$severity"}) or '
+                         'sum by (severity) (smo_alarms_active{source=~"$source",severity=~"$severity"})', "{{severity}}")],
             w=8, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
                                                           "reduceOptions": {"calcs": ["last"]}},
             transformations=[{"id": "reduce", "options": {}}] and None)
     d.panel("bargauge", "Unacknowledged alarms by severity",
-            [inst_series('sum by (severity) (smo_alarms_unacknowledged{source=~"$source",severity=~"$severity"})', "{{severity}}")],
+            [inst_series('sum by (severity) (smo_alarms_unacknowledged_distinct{source=~"$source",severity=~"$severity"}) or '
+                         'sum by (severity) (smo_alarms_unacknowledged{source=~"$source",severity=~"$severity"})', "{{severity}}")],
             w=8, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
                                                           "reduceOptions": {"calcs": ["last"]}})
     d.panel("stat", "Oldest active alarm", [q('time() - min(smo_alarm_oldest_active_raised_timestamp_seconds{source=~"$source",severity=~"$severity"})')],
@@ -240,16 +242,19 @@ def fault() -> D:
     d.panel("table", "Active alarms", [inst('smo_alarm_active_raised_timestamp_seconds{source=~"$source",nf=~"$nf",'
                                             'severity=~"$severity"} * 1000')],
             w=24, h=12, description="One row per active alarm, most severe first (at most cardinality.max_alarm_series; "
-            "smo_alarm_active_not_listed counts the rest). Raised: as the management system gave it. Read only: "
-            "acknowledge or clear at the management system.",
+            "smo_alarm_active_not_listed counts the rest). An alarm read through several interfaces (alarm list, R1, "
+            "VES, SNMP) is one row; 'Read through' lists them. NF name: from the inventory, when known. Raised: as "
+            "the management system gave it. Read only: acknowledge or clear at the management system.",
             transformations=[{"id": "organize", "options": {
                 "excludeByName": hide,
-                "indexByName": {"severity": 0, "nf": 1, "object": 2, "specific_problem": 3, "probable_cause": 4,
-                                "alarm_type": 5, "ack_state": 6, "Value": 7, "source": 8, "alarm_id": 9},
-                "renameByName": {"severity": "Severity", "nf": "Network function", "object": "Managed object",
-                                 "specific_problem": "Specific problem", "probable_cause": "Probable cause",
-                                 "alarm_type": "Type", "ack_state": "Acknowledged", "Value": "Raised",
-                                 "source": "Source", "alarm_id": "Alarm ID"}}}],
+                "indexByName": {"severity": 0, "nf_name": 1, "nf": 2, "object": 3, "specific_problem": 4,
+                                "probable_cause": 5, "alarm_type": 6, "ack_state": 7, "Value": 8, "alarm_id": 9,
+                                "sources": 10, "source": 11},
+                "renameByName": {"severity": "Severity", "nf_name": "NF name", "nf": "Network function (DN)",
+                                 "object": "Managed object", "specific_problem": "Specific problem",
+                                 "probable_cause": "Probable cause", "alarm_type": "Type", "ack_state": "Acknowledged",
+                                 "Value": "Raised", "alarm_id": "Alarm ID", "sources": "Read through",
+                                 "source": "Source"}}}],
             overrides=[{"matcher": {"id": "byName", "options": "Raised"}, "properties": [
                            {"id": "unit", "value": "dateTimeAsIso"},
                            {"id": "mappings", "value": [{"type": "value", "options": {"0": {"text": "not given"}}}]}]},
@@ -261,7 +266,9 @@ def fault() -> D:
                      "reducer": ["count"], "fields": ["Severity"], "countRows": True}})
     d.row("Per network function")
     d.panel("table", "Active alarms per network function",
-            [inst('sum by (nf, severity) (smo_alarms_active_by_nf{source=~"$source",nf=~"$nf",severity=~"$severity"})')],
+            [inst('count by (nf, severity) (smo_alarm_active_raised_timestamp_seconds{source=~"$source",nf=~"$nf",'
+                  'severity=~"$severity"}) or sum by (nf, severity) (smo_alarms_active_by_nf{source=~"$source",'
+                  'nf=~"$nf",severity=~"$severity"})')],
             w=12, h=9, transformations=[{"id": "groupingToMatrix", "options": {"columnField": "severity", "rowField": "nf",
                                                                                "valueField": "Value"}}],
             description="Rows: ManagedElement DN. Columns: severity.")
@@ -551,7 +558,7 @@ def cross_domain() -> D:
           "same time axis show coincidence, NOT proven root cause: no identity mapping between NFs and nodes/pods is "
           "asserted by this dashboard. Provisioned only when the charm option `cross-domain-dashboard` is on.",
           DS_VARS + [SOURCE, NF, node])
-    d.panel("timeseries", "Active alarms (telecom)", [q('sum by (severity) (smo_alarms_active{source=~"$source"})', "{{severity}}")],
+    d.panel("timeseries", "Active alarms (telecom)", [q('sum by (severity) (smo_alarms_active_distinct{source=~"$source"}) or sum by (severity) (smo_alarms_active{source=~"$source"})', "{{severity}}")],
             w=12, h=7, overrides=sev_overrides())
     d.panel("timeseries", "Node CPU busy (infrastructure)", [q('1 - avg by (nodename) (rate(node_cpu_seconds_total{mode="idle"}[$__rate_interval]) '
                                                               '* on(instance) group_left(nodename) node_uname_info{nodename=~"$node"})', "{{nodename}}")],

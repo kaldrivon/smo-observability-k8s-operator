@@ -263,5 +263,24 @@ async def test_active_alarms_are_listed_one_by_one_and_bounded(runtime_factory, 
     listed = samples(rt, "smo_alarm_active_raised_timestamp_seconds")
     assert sorted(l["severity"] for l, _ in listed) == ["CRITICAL", "MAJOR"]          # MINOR left out
     assert listed[0][0]["nf"] == "SubNetwork=1,ManagedElement=x" and listed[0][1] > 0
-    assert [v for l, v in samples(rt, "smo_alarm_active_not_listed") if l["source"] == "lab-snmp"] == [1]
+    assert [v for l, v in samples(rt, "smo_alarm_active_not_listed")] == [1]
+    assert listed[0][0]["source"] == "lab" and listed[0][0]["sources"] == "lab-snmp"
+    await rt.client.aclose()
+
+
+async def test_an_alarm_read_through_two_interfaces_is_listed_and_counted_once(runtime_factory):
+    """The alarm list and R1 alarm records report the same alarm: one row (both sources), counted once."""
+    from smo_observability.models.alarm import from_alarm_record
+    rt = runtime_factory(snmp={"enabled": True, "port": free_port(), "host": "127.0.0.1",
+                               "v2c_community_file": "/tmp/unused"})
+    rec = {"perceivedSeverity": "MAJOR", "objectInstance": "SubNetwork=DEMO,MeContext=O-RU",
+           "specificProblem": "SYNTHETIC demo fault", "alarmRaisedTime": "2026-12-22T23:17:46Z"}
+    rt.alarms.reconcile([from_alarm_record("lab", "3103", rec)])
+    rt.snmp_alarms.reconcile([from_alarm_record("lab-snmp", "3103", rec),
+                              from_alarm_record("lab-snmp", "9", {**rec, "perceivedSeverity": "MINOR"})])
+    listed = samples(rt, "smo_alarm_active_raised_timestamp_seconds")
+    rows = {l["alarm_id"]: l for l, _ in listed}
+    assert len(listed) == 2 and rows["3103"]["sources"] == "lab, lab-snmp"
+    distinct = {l["severity"]: v for l, v in samples(rt, "smo_alarms_active_distinct")}
+    assert distinct["MAJOR"] == 1 and distinct["MINOR"] == 1
     await rt.client.aclose()

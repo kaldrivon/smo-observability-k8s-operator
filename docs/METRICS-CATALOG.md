@@ -7,7 +7,7 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
 | `smo_alarm_active_not_listed` | gauge | source | Active alarms left out of smo_alarm_active_raised_timestamp_seconds (over cardinality.max_alarm_series) |
-| `smo_alarm_active_raised_timestamp_seconds` | gauge | ack_state, alarm_id, alarm_type, nf, object, probable_cause, severity, source, specific_problem | One active alarm (labels describe it; value: raise time, 0 when not known). At most cardinality.max_alarm_series |
+| `smo_alarm_active_raised_timestamp_seconds` | gauge | ack_state, alarm_id, alarm_type, nf, nf_name, object, probable_cause, severity, source, sources, specific_problem | One active alarm (labels describe it; value: raise time, 0 when not known). At most cardinality.max_alarm_series |
 | `smo_alarm_count_reported` | gauge | severity, source | Alarm counts as the producer reports them (FaultMnS alarmCount), for cross-checking |
 | `smo_alarm_events_total` | counter | event, reason, source | Alarm lifecycle events seen by the connector |
 | `smo_alarm_last_reconcile_timestamp_seconds` | gauge | source | Last successful full alarm-list sync |
@@ -17,7 +17,9 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_alarm_time_to_clear_seconds` | histogram | source | Raised-to-cleared time: from notifications, or from list reads when the source is polled (then the clear time is the producer's or the read's) |
 | `smo_alarms_active` | gauge | severity, source | Active alarms held by the connector |
 | `smo_alarms_active_by_nf` | gauge | nf, severity, source | Active alarms per managed element |
+| `smo_alarms_active_distinct` | gauge | severity, source | Active alarms of the management system, each counted once over all interfaces it was read through |
 | `smo_alarms_unacknowledged` | gauge | severity, source | Active unacknowledged alarms |
+| `smo_alarms_unacknowledged_distinct` | gauge | severity, source | Active unacknowledged alarms, each counted once over all interfaces |
 | `smo_authentication_failures_total` | counter | interface, source | HTTP 401/403 answers from the producer |
 | `smo_certificate_expiry_timestamp_seconds` | gauge | certificate | notAfter of certificates the connector uses |
 | `smo_collection_duration_seconds` | histogram | interface, source | Duration of one collection cycle |

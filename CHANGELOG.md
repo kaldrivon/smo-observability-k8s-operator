@@ -28,10 +28,13 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
-- **Active alarms listed.** Dashboard 02 has an Active alarms table: one row per alarm with network function,
-  managed object, severity, specific problem, probable cause, type, acknowledgement and raise time, filtered by
-  source, NF and severity. New metric `smo_alarm_active_raised_timestamp_seconds` (bounded by `max-alarm-series`,
-  default 1000, most severe and newest first; `smo_alarm_active_not_listed` counts the rest).
+- **Active alarms listed, each once.** Dashboard 02 has an Active alarms table: one row per alarm with NF name (from
+  the inventory), network function DN, managed object, severity, specific problem, probable cause, type,
+  acknowledgement and raise time. An alarm read through several interfaces of the same system (the alarm list and
+  R1 alarm records, say) is one row, with the interfaces in "Read through", and is counted once: dashboards 01 and
+  02 count with the new `smo_alarms_active_distinct` / `smo_alarms_unacknowledged_distinct`. New metric
+  `smo_alarm_active_raised_timestamp_seconds` (bounded by `max-alarm-series`, default 1000, most severe and newest
+  first; `smo_alarm_active_not_listed` counts the rest).
 - **Alarm history.** Dashboard 02 has an Alarm history table from Loki: one row per raise, change,
   acknowledgement, comment and clear in the selected time range, with reason (notification, polled, reconciled,
   initial_sync), severity, NF, object, problem and alarm ID.

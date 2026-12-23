@@ -265,7 +265,7 @@
       },
       "targets": [
         {
-          "expr": "sum(smo_alarms_active{source=~\"$source\",severity=\"CRITICAL\"})",
+          "expr": "sum(smo_alarms_active_distinct{source=~\"$source\",severity=\"CRITICAL\"}) or sum(smo_alarms_active{source=~\"$source\",severity=\"CRITICAL\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -330,7 +330,7 @@
       },
       "targets": [
         {
-          "expr": "sum(smo_alarms_active{source=~\"$source\",severity=\"MAJOR\"})",
+          "expr": "sum(smo_alarms_active_distinct{source=~\"$source\",severity=\"MAJOR\"}) or sum(smo_alarms_active{source=~\"$source\",severity=\"MAJOR\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -395,7 +395,7 @@
       },
       "targets": [
         {
-          "expr": "sum(smo_alarms_active{source=~\"$source\",severity=\"MINOR\"})",
+          "expr": "sum(smo_alarms_active_distinct{source=~\"$source\",severity=\"MINOR\"}) or sum(smo_alarms_active{source=~\"$source\",severity=\"MINOR\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -460,7 +460,7 @@
       },
       "targets": [
         {
-          "expr": "sum(smo_alarms_active{source=~\"$source\",severity=\"WARNING\"})",
+          "expr": "sum(smo_alarms_active_distinct{source=~\"$source\",severity=\"WARNING\"}) or sum(smo_alarms_active{source=~\"$source\",severity=\"WARNING\"})",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -788,7 +788,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (severity) (smo_alarms_active{source=~\"$source\"})",
+          "expr": "sum by (severity) (smo_alarms_active_distinct{source=~\"$source\"}) or sum by (severity) (smo_alarms_active{source=~\"$source\"})",
           "legendFormat": "{{severity}}",
           "range": true,
           "datasource": {
