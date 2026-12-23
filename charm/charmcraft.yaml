@@ -245,6 +245,53 @@ config:
       type: int
       default: 300
       description: Seconds between R1 data requests (30-86400).
+    snmp-enabled:
+      type: boolean
+      default: false
+      description: >-
+        Receive SNMP fault notifications (traps and informs), for example from an element manager's FM SNMP
+        northbound interface or a network function. Receive only: the connector never sends a SET. Needs
+        snmp-v3-user (with snmp-auth-key and snmp-priv-key in the credentials secret) or snmp-allow-v2c (with
+        snmp-community). SNMPv1 is never accepted. Alarms appear with source label '<source-id>-snmp'.
+    snmp-port:
+      type: int
+      default: 1162
+      description: UDP port the connector listens on (1024-65535). Point the sender at this port.
+    snmp-v3-user:
+      type: string
+      default: ""
+      description: SNMPv3 user name (authentication and privacy required). Keys in the secret as snmp-auth-key and snmp-priv-key.
+    snmp-v3-auth-protocol:
+      type: string
+      default: "SHA-256"
+      description: SHA, SHA-224, SHA-256, SHA-384 or SHA-512.
+    snmp-v3-priv-protocol:
+      type: string
+      default: "AES-128"
+      description: AES-128, AES-192 or AES-256.
+    snmp-v3-engine-id:
+      type: string
+      default: ""
+      description: The sender's snmpEngineID in hex (needed for SNMPv3 traps; informs work without it).
+    snmp-allow-v2c:
+      type: boolean
+      default: false
+      description: Also accept SNMPv2c with the community in the secret key snmp-community. v2c is not encrypted; use only on a trusted network.
+    snmp-allowed-sources:
+      type: string
+      default: ""
+      description: Comma-separated sender addresses or networks (CIDR) accepted. Empty accepts any sender with valid credentials.
+    snmp-heartbeat-timeout:
+      type: int
+      default: 0
+      description: Seconds without any notification before the SNMP interface is reported down (0 turns this off).
+    snmp-mapping:
+      type: string
+      default: ""
+      description: >-
+        How the sender's notifications become alarms, in YAML (see the connector's CONFIGURATION document,
+        snmp.mapping). Empty uses IETF RFC 3877 (ALARM-MIB). For another MIB, list its raise and clear
+        notification OIDs and the varbind OIDs of the managed object, severity and problem.
     measurement-allowlist:
       type: string
       default: ""

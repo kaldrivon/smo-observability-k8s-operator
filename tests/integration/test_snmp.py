@@ -1,0 +1,239 @@
+"""SNMP fault notifications: mapping rules and real traps over UDP (pysnmp sender on localhost). Synthetic data."""
+import asyncio
+import socket
+from datetime import datetime, timezone
+
+import pytest
+from pydantic import ValidationError
+
+from smo_observability.adapters.snmp.mapping import SNMP_TRAP_OID, date_and_time, interpret
+from smo_observability.configuration.settings import SnmpMapping
+from conftest import make_settings
+from tests.integration.test_runtime_mock_producer import samples
+
+NOW = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+ACTIVE, CLEAR = "1.3.6.1.2.1.118.0.2", "1.3.6.1.2.1.118.0.3"
+RES, MODEL = "1.3.6.1.2.1.118.1.2.2.1.10", "1.3.6.1.2.1.118.1.2.2.1.13"
+ENT = "1.3.6.1.4.1.99999"           # an example enterprise subtree (no real vendor)
+
+
+def rfc3877(trap, resource="1.3.6.1.2.1.2.2.1.1.7", model="1.3.6.1.2.1.118.1.1.2.1.3.0.1"):
+    return [(SNMP_TRAP_OID, trap), (RES + ".1.5", resource), (MODEL + ".1.5", model)]
+
+
+# ---------------------------------------------------------------- mapping (no network)
+def test_rfc3877_raise_and_clear_are_the_same_alarm():
+    m = SnmpMapping()
+    up = interpret(rfc3877(ACTIVE), m, NOW)
+    down = interpret(rfc3877(CLEAR), m, NOW)
+    assert up.kind == "raise" and down.kind == "clear"
+    assert up.body["alarmId"] == down.body["alarmId"]
+    assert up.body["objectInstance"] == "1.3.6.1.2.1.2.2.1.1.7"
+    assert up.body["perceivedSeverity"] == "INDETERMINATE"       # RFC 3877 notifications carry no severity
+
+
+def example_mapping(**over):
+    m = {"raise_notifications": [f"{ENT}.2.0.1"], "clear_notifications": [f"{ENT}.2.0.2"],
+         "heartbeat_notifications": [f"{ENT}.2.0.9"],
+         "fields": {"alarm_id": f"{ENT}.1.1", "managed_object": f"{ENT}.1.2", "severity": f"{ENT}.1.3",
+                    "specific_problem": f"{ENT}.1.4", "event_time": f"{ENT}.1.5"}}
+    m.update(over)
+    return SnmpMapping.model_validate(m)
+
+
+def test_mapping_with_severity_alarm_id_and_time():
+    m = example_mapping()
+    t = bytes([0x07, 0xEA, 12, 22, 11, 30, 5, 0, ord("+"), 0, 0])     # 2026-12-22 11:30:05 +00:00
+    it = interpret([(SNMP_TRAP_OID, f"{ENT}.2.0.1"), (f"{ENT}.1.1.0", b"A-17"), (f"{ENT}.1.2.0", b"SubNetwork=1,ME=du1"),
+                    (f"{ENT}.1.3.0", 4), (f"{ENT}.1.4.0", b"Link down"), (f"{ENT}.1.5.0", t)], m, NOW)
+    assert it.kind == "raise"
+    assert it.body["alarmId"] == "A-17" and it.body["perceivedSeverity"] == "MAJOR"
+    assert it.body["objectInstance"] == "SubNetwork=1,ME=du1" and it.body["specificProblem"] == "Link down"
+    assert it.body["eventTime"].startswith("2026-12-22T11:30:05")
+    # one notification type for raise and clear: severity cleared (1) makes it a clear
+    it = interpret([(SNMP_TRAP_OID, f"{ENT}.2.0.1"), (f"{ENT}.1.1.0", b"A-17"), (f"{ENT}.1.3.0", 1)], m, NOW)
+    assert it.kind == "clear"
+    assert interpret([(SNMP_TRAP_OID, f"{ENT}.2.0.9")], m, NOW).kind == "heartbeat"
+    unmapped = interpret([(SNMP_TRAP_OID, f"{ENT}.2.0.7"), (f"{ENT}.1.9.0", 1)], m, NOW)
+    assert unmapped.kind == "unmapped" and unmapped.varbind_oids == [f"{ENT}.1.9.0"]
+
+
+def test_one_notification_per_severity():
+    m = example_mapping(raise_notifications=[], severity_by_notification={f"{ENT}.2.0.3": "critical"},
+                        fields={"alarm_id": f"{ENT}.1.1"})
+    it = interpret([(SNMP_TRAP_OID, f"{ENT}.2.0.3"), (f"{ENT}.1.1.0", b"X")], m, NOW)
+    assert it.kind == "raise" and it.body["perceivedSeverity"] == "CRITICAL"
+
+
+def test_mapping_is_validated():
+    with pytest.raises(ValidationError):
+        SnmpMapping.model_validate({"raise_notifications": ["not-an-oid"]})
+    with pytest.raises(ValidationError):
+        SnmpMapping.model_validate({"raise_notifications": [ACTIVE], "clear_notifications": [ACTIVE]})
+    with pytest.raises(ValidationError):
+        SnmpMapping.model_validate({"severity_values": {"9": "BAD"}})
+
+
+def test_date_and_time_without_zone_is_utc():
+    assert date_and_time(bytes([0x07, 0xEA, 1, 2, 3, 4, 5, 0])) == datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    assert date_and_time(b"short") is None
+
+
+def test_snmp_alone_needs_no_management_system():
+    s = make_settings(source={"id": "ems", "mns_root": None, "tmf639_base": None},
+                      snmp={"enabled": True, "v2c_community_file": "/tmp/x"})
+    assert s.snmp.enabled and not s.source.has_management_system
+    with pytest.raises(ValidationError):
+        make_settings(snmp={"enabled": True})                       # no credentials
+
+
+# ---------------------------------------------------------------- real traps over UDP
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture
+def snmp_files(tmp_path):
+    (tmp_path / "community").write_text("lab-community\n")
+    (tmp_path / "auth").write_text("auth-pass-phrase-1\n")
+    (tmp_path / "priv").write_text("priv-pass-phrase-1\n")
+    return tmp_path
+
+
+async def send(trap, varbinds, port, *, community=None, v3=None, v1=False):
+    from pyasn1.type.univ import ObjectIdentifier
+    from pysnmp.hlapi.v3arch.asyncio import (CommunityData, ContextData, NotificationType, ObjectIdentity,
+                                             ObjectType, SnmpEngine, UdpTransportTarget, UsmUserData,
+                                             send_notification)
+    from pysnmp.proto.rfc1902 import Integer32, OctetString
+    vbs = []
+    for oid, v in varbinds:
+        val = OctetString(v) if isinstance(v, (str, bytes)) else Integer32(v) if isinstance(v, int) \
+            else ObjectIdentifier(v[1])
+        vbs.append(ObjectType(ObjectIdentity(oid), val))
+    eng = v3[0] if v3 else SnmpEngine()
+    auth = v3[1] if v3 else CommunityData(community, mpModel=0 if v1 else 1)
+    await send_notification(eng, auth, await UdpTransportTarget.create(("127.0.0.1", port)), ContextData(), "trap",
+                            NotificationType(ObjectIdentity(trap)).add_varbinds(*vbs))
+
+
+async def settle(cond, tries=100):
+    for _ in range(tries):
+        if cond():
+            return True
+        await asyncio.sleep(0.02)
+    return False
+
+
+def active(rt):
+    return {l["severity"]: v for l, v in samples(rt, "smo_alarms_active") if l["source"].endswith("-snmp")}
+
+
+async def test_v2c_traps_raise_and_clear_an_alarm(runtime_factory, snmp_files):
+    port = free_port()
+    rt = runtime_factory(snmp={"enabled": True, "port": port, "host": "127.0.0.1",
+                               "v2c_community_file": str(snmp_files / "community")})
+    rt.snmp.start()
+    try:
+        oid = ("oid", "1.3.6.1.2.1.2.2.1.1.7")
+        await send(ACTIVE, [(RES + ".1.5", oid)], port, community="lab-community")
+        assert await settle(lambda: len(rt.snmp_alarms.active) == 1)
+        assert rt.sink.events("alarm.new")[0]["reason"] == "notification"
+        await send(CLEAR, [(RES + ".1.5", oid)], port, community="lab-community")
+        assert await settle(lambda: not rt.snmp_alarms.active)
+        await send(ACTIVE, [(RES + ".1.5", oid)], port, community="wrong")              # dropped by the engine
+        await send(f"{ENT}.2.0.7", [(f"{ENT}.1.9.0", 1)], port, community="lab-community")
+        assert await settle(lambda: rt.sink.events("snmp.notification_unmapped"))
+        ev = rt.sink.events("snmp.notification_unmapped")[0]
+        assert ev["trap_oid"] == f"{ENT}.2.0.7" and ev["varbind_oids"] == [f"{ENT}.1.9.0"]
+        res = {l["result"]: v for l, v in samples(rt, "smo_snmp_notifications_total")}
+        assert res == {"raised": 1, "cleared": 1, "unmapped": 1}
+        assert not rt.snmp_alarms.active
+    finally:
+        rt.snmp.stop()
+        await rt.client.aclose()
+
+
+async def test_v1_is_refused(runtime_factory, snmp_files):
+    port = free_port()
+    rt = runtime_factory(snmp={"enabled": True, "port": port, "host": "127.0.0.1",
+                               "v2c_community_file": str(snmp_files / "community")})
+    rt.snmp.start()
+    try:
+        await send(ACTIVE, [], port, community="lab-community", v1=True)
+        assert await settle(lambda: rt.sink.events("snmp.notification_refused"))
+        assert "SNMPv1" in rt.sink.events("snmp.notification_refused")[0]["reason"]
+        assert not rt.snmp_alarms.active
+    finally:
+        rt.snmp.stop()
+        await rt.client.aclose()
+
+
+async def test_v3_authpriv_accepted_and_sources_restricted(runtime_factory, snmp_files):
+    from pysnmp.hlapi.v3arch.asyncio import (SnmpEngine, UsmUserData, usmAesCfb128Protocol,
+                                             usmHMAC192SHA256AuthProtocol)
+    sender = SnmpEngine()
+    engine_id = bytes(sender.snmpEngineID).hex()
+    user = UsmUserData("fm-nbi", "auth-pass-phrase-1", "priv-pass-phrase-1",
+                       authProtocol=usmHMAC192SHA256AuthProtocol, privProtocol=usmAesCfb128Protocol)
+    port = free_port()
+    v3 = {"name": "fm-nbi", "auth_key_file": str(snmp_files / "auth"), "priv_key_file": str(snmp_files / "priv"),
+          "engine_id": engine_id}
+    rt = runtime_factory(snmp={"enabled": True, "port": port, "host": "127.0.0.1", "v3_user": v3})
+    rt.snmp.start()
+    try:
+        await send(ACTIVE, [(RES + ".1.5", ("oid", "1.3.6.1.2.1.2.2.1.1.9"))], port, v3=(sender, user))
+        assert await settle(lambda: len(rt.snmp_alarms.active) == 1)
+        await send(ACTIVE, [], port, community="lab-community")                     # v2c not configured: dropped
+        no_priv = UsmUserData("fm-nbi", "auth-pass-phrase-1", authProtocol=usmHMAC192SHA256AuthProtocol)
+        await send(ACTIVE, [(RES + ".1.5", ("oid", "1.3.6.1.2.1.2.2.1.1.10"))], port, v3=(sender, no_priv))
+        await asyncio.sleep(0.3)
+        assert len(rt.snmp_alarms.active) == 1                                       # authNoPriv: no alarm
+    finally:
+        rt.snmp.stop()
+        await rt.client.aclose()
+    port = free_port()
+    rt = runtime_factory(snmp={"enabled": True, "port": port, "host": "127.0.0.1", "v3_user": v3,
+                               "allowed_sources": ["10.0.0.0/8"]})
+    rt.snmp.start()
+    try:
+        await send(ACTIVE, [], port, v3=(sender, user))
+        assert await settle(lambda: rt.sink.events("snmp.notification_refused"))
+        assert "allowed_sources" in rt.sink.events("snmp.notification_refused")[0]["reason"]
+    finally:
+        rt.snmp.stop()
+        await rt.client.aclose()
+
+
+async def test_active_snmp_alarms_survive_a_restart(runtime_factory, snmp_files):
+    """A trap-only source cannot be read again: the active set is kept in state_dir (restored as initial_sync)."""
+    state = snmp_files / "state"
+    cfg = {"enabled": True, "port": free_port(), "host": "127.0.0.1",
+           "v2c_community_file": str(snmp_files / "community")}
+    rt = runtime_factory(snmp=cfg, state_dir=str(state))
+    rt.on_snmp("192.0.2.1", rfc3877(ACTIVE))
+    assert len(rt.snmp_alarms.active) == 1
+    await rt.client.aclose()
+    rt2 = runtime_factory(snmp=cfg, state_dir=str(state))
+    assert len(rt2.snmp_alarms.active) == 1
+    assert rt2.sink.events("alarm.new")[0]["reason"] == "initial_sync"
+    rt2.on_snmp("192.0.2.1", rfc3877(CLEAR))
+    assert not rt2.snmp_alarms.active
+    assert [v for _, v in samples(rt2, "smo_alarm_time_to_clear_seconds_count")] == [1]
+    await rt2.client.aclose()
+
+
+async def test_heartbeat_timeout_marks_the_interface_down(runtime_factory, snmp_files):
+    rt = runtime_factory(snmp={"enabled": True, "port": free_port(), "host": "127.0.0.1", "heartbeat_timeout_s": 1,
+                               "v2c_community_file": str(snmp_files / "community")})
+    rt.on_snmp("192.0.2.1", [(SNMP_TRAP_OID, "1.3.6.1.4.1.99999.2.0.9")])           # anything counts as alive
+    assert {l["interface"]: v for l, v in samples(rt, "smo_interface_up")}["snmp-fm-notifications"] == 1
+    rt._snmp_last -= 5
+    task = asyncio.create_task(rt._snmp_watch())
+    assert await settle(lambda: {l["interface"]: v for l, v in samples(rt, "smo_interface_up")}
+                        ["snmp-fm-notifications"] == 0)
+    rt._stop.set()
+    await task
+    await rt.client.aclose()

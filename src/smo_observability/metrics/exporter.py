@@ -68,6 +68,9 @@ class Instruments:
         self.r1_items = Counter("smo_r1_items_total", "Items received over O-RAN R1 data requests, by DME type and "
                                 "kind (alarm_record, ves_event, already_seen, unrecognized)", ["source", "dme_type", "kind"],
                                 registry=r)
+        self.snmp_notifications = Counter("smo_snmp_notifications_total", "SNMP notifications received, by result "
+                                          "(raised, cleared, heartbeat, unmapped, refused)", ["source", "result"],
+                                          registry=r)
         self.pm_parse_failures = Counter("smo_pm_parse_failures_total", "PM documents that could not be parsed",
                                          ["source", "interface"], registry=r)
         self.stream_connections = Gauge("smo_stream_connections", "Open TS 28.532 streaming connections from the "

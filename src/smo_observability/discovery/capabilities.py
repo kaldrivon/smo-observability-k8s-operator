@@ -146,4 +146,8 @@ async def discover(s: Settings, c: GuardedClient) -> dict[str, Capability]:
                                       now)
     out["ves-event-listener"] = Capability("ves-event-listener", "ONAP VES 7.x (receiver)", "/eventListener/v7",
                                            "listening" if s.ves.enabled else "not_configured", checked=now)
+    out["snmp-fm-notifications"] = Capability("snmp-fm-notifications", "SNMP fault notifications (IETF RFC 3877, "
+                                              "or a mapping of the agent's MIB)",
+                                              f"udp://{s.snmp.host}:{s.snmp.port}" if s.snmp.enabled else None,
+                                              "listening" if s.snmp.enabled else "not_configured", checked=now)
     return out

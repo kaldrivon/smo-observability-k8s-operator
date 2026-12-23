@@ -45,6 +45,7 @@ def build() -> str:
         rt.m.collection_failures.labels("lab", "x", "y").inc()
         rt.m.reconcile_changes.labels("lab", "cleared").inc()
         rt.m.r1_items.labels("lab", "x", "unrecognized").inc()
+        rt.m.snmp_notifications.labels("lab", "raised").inc()
         await rt.client.aclose()
     asyncio.run(go())
     from prometheus_client import generate_latest

@@ -9,6 +9,7 @@ configuration, pushes files into the workload container, updates the Pebble laye
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import os
@@ -65,6 +66,80 @@ PIN_KEY = "producer-certificate"  # peer application data: {"url", "sha256", "pe
 
 def _split(v: object, sep: str) -> list[str]:
     return [x.strip() for x in str(v or "").split(sep) if x.strip()]
+
+
+SNMP_MAPPING_KEYS = {
+    "raise_notifications",
+    "clear_notifications",
+    "heartbeat_notifications",
+    "severity_by_notification",
+    "severity_values",
+    "fields",
+    "identity",
+}
+SNMP_FIELDS = {
+    "alarm_id",
+    "managed_object",
+    "severity",
+    "specific_problem",
+    "probable_cause",
+    "event_type",
+    "additional_text",
+    "event_time",
+}
+OID = re.compile(r"[0-9]+(\.[0-9]+)+")
+
+
+def _snmp_mapping(text: str) -> tuple[dict | None, str | None]:
+    """The snmp-mapping option: YAML with known keys and OIDs (the connector checks the rest at start)."""
+    if not str(text or "").strip():
+        return {}, None
+    try:
+        m = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return None, "snmp-mapping is not valid YAML"
+    if not isinstance(m, dict):
+        return None, "snmp-mapping must be a YAML mapping"
+    unknown = set(m) - SNMP_MAPPING_KEYS
+    if unknown:
+        return None, f"snmp-mapping: unknown key(s) {', '.join(sorted(map(str, unknown)))}"
+    for k in ("raise_notifications", "clear_notifications", "heartbeat_notifications"):
+        v = m.get(k, [])
+        if not isinstance(v, list) or not all(OID.fullmatch(str(o)) for o in v):
+            return None, f"snmp-mapping: {k} must be a list of OIDs"
+    fields = m.get("fields", {})
+    if not isinstance(fields, dict) or set(fields) - SNMP_FIELDS:
+        return None, f"snmp-mapping: fields may hold {', '.join(sorted(SNMP_FIELDS))}"
+    if not all(v is None or OID.fullmatch(str(v)) for v in fields.values()):
+        return None, "snmp-mapping: each field is a varbind OID"
+    return m, None
+
+
+def _snmp_problems(c) -> list[str]:
+    if not c.get("snmp-enabled"):
+        return []
+    out = []
+    if not c.get("snmp-v3-user") and not c.get("snmp-allow-v2c"):
+        out.append("snmp-enabled needs snmp-v3-user or snmp-allow-v2c")
+    if c.get("snmp-v3-auth-protocol") not in ("SHA", "SHA-224", "SHA-256", "SHA-384", "SHA-512"):
+        out.append("snmp-v3-auth-protocol is SHA, SHA-224, SHA-256, SHA-384 or SHA-512")
+    if c.get("snmp-v3-priv-protocol") not in ("AES-128", "AES-192", "AES-256"):
+        out.append("snmp-v3-priv-protocol is AES-128, AES-192 or AES-256")
+    if not 1024 <= int(c.get("snmp-port") or 0) <= 65535:
+        out.append("snmp-port is 1024-65535")
+    if c.get("snmp-v3-engine-id") and not re.fullmatch(r"(0x)?[0-9A-Fa-f]{10,64}", str(c["snmp-v3-engine-id"])):
+        out.append("snmp-v3-engine-id is hex (10-64 digits)")
+    for n in _split(c.get("snmp-allowed-sources", ""), ","):
+        try:
+            ipaddress.ip_network(n, strict=False)
+        except ValueError:
+            out.append(f"snmp-allowed-sources: {n} is not an address or network")
+    if not 0 <= int(c.get("snmp-heartbeat-timeout") or 0) <= 86400:
+        out.append("snmp-heartbeat-timeout is 0-86400")
+    _, err = _snmp_mapping(str(c.get("snmp-mapping") or ""))
+    if err:
+        out.append(err)
+    return out
 
 
 class SmoObservabilityCharm(ops.CharmBase):
@@ -159,6 +234,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                 out.append("pm-sftp-host needs pm-sftp-host-key (SHA256:<base64>, from ssh-keyscan | ssh-keygen -lf -)")
         if _split(c.get("r1-dme-types", ""), ",") and not (c.get("r1-api-root") or url):
             out.append("r1-dme-types needs smo-url or r1-api-root")
+        out += _snmp_problems(c)
         return out
 
     def _problems(self) -> list[str]:
@@ -177,7 +253,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             if v and not v.startswith("https://"):
                 out.append(f"{k} must start with https://")
         url = c.get("smo-url")
-        if not url and not c.get("mns-root") and not c.get("tmf639-base") and not c.get("tmf642-base"):
+        if not self._has_management_system() and not c.get("snmp-enabled"):
             out.append("set smo-url (the management system's https address)")
         if c.get("fault-interface") not in ("auto", "3gpp-fault-mns", "3gpp-alarm-list", "tmf642-alarm-management"):
             out.append("fault-interface is auto, 3gpp-fault-mns, 3gpp-alarm-list or tmf642-alarm-management")
@@ -202,6 +278,10 @@ class SmoObservabilityCharm(ops.CharmBase):
             out.append("log-level is DEBUG, INFO, WARNING or ERROR")
         return out
 
+    def _has_management_system(self) -> bool:
+        c = self.config
+        return bool(c.get("smo-url") or c.get("mns-root") or c.get("tmf639-base") or c.get("tmf642-base"))
+
     def _credentials(self) -> tuple[dict | None, str | None]:
         sid = self.config.get("credentials-secret")
         if not sid:
@@ -211,8 +291,15 @@ class SmoObservabilityCharm(ops.CharmBase):
         except (ops.SecretNotFoundError, ops.ModelError):
             return None, "credentials-secret not found or not granted to this application"
         key = "client-secret" if self.config.get("oauth2-token-url") else "token"
-        if not content.get(key):
+        if self._has_management_system() and not content.get(key):
             return None, f"credentials-secret has no `{key}` value (missing or empty)"
+        if self.config.get("snmp-enabled"):
+            need = (["snmp-auth-key", "snmp-priv-key"] if self.config.get("snmp-v3-user") else []) + (
+                ["snmp-community"] if self.config.get("snmp-allow-v2c") else []
+            )
+            missing = [k for k in need if not content.get(k)]
+            if missing:
+                return None, f"credentials-secret has no `{'`, `'.join(missing)}` (needed by snmp-enabled)"
         if self.config.get("pm-sftp-host") and not (content.get("sftp-password") or content.get("sftp-private-key")):
             return None, "credentials-secret has no `sftp-password` or `sftp-private-key` (needed by pm-sftp-host)"
         return content, None
@@ -283,6 +370,30 @@ class SmoObservabilityCharm(ops.CharmBase):
                 u = urlsplit(v)
                 return f"https://{u.netloc}"
         return None
+
+    def _snmp_config(self) -> dict:
+        c = self.config
+        out: dict = {
+            "enabled": True,
+            "port": int(c["snmp-port"]),
+            "allowed_sources": _split(c.get("snmp-allowed-sources", ""), ","),
+            "heartbeat_timeout_s": int(c["snmp-heartbeat-timeout"]),
+        }
+        if c.get("snmp-v3-user"):
+            out["v3_user"] = {
+                "name": str(c["snmp-v3-user"]),
+                "auth_protocol": str(c["snmp-v3-auth-protocol"]),
+                "auth_key_file": f"{SECRETS}/snmp-auth-key",
+                "priv_protocol": str(c["snmp-v3-priv-protocol"]),
+                "priv_key_file": f"{SECRETS}/snmp-priv-key",
+                **({"engine_id": str(c["snmp-v3-engine-id"])} if c.get("snmp-v3-engine-id") else {}),
+            }
+        if c.get("snmp-allow-v2c"):
+            out["v2c_community_file"] = f"{SECRETS}/snmp-community"
+        mapping, _ = _snmp_mapping(str(c.get("snmp-mapping") or ""))
+        if mapping:
+            out["mapping"] = mapping
+        return out
 
     def render(self, has_ves_password: bool, tls: bool, sftp_key: bool = False) -> dict:
         """The connector configuration (same schema as the standalone YAML; see docs/CONFIGURATION.md)."""
@@ -400,6 +511,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                 if _split(c.get("r1-dme-types", ""), ",")
                 else {}
             ),
+            **({"snmp": self._snmp_config()} if c.get("snmp-enabled") else {}),
             "state_dir": STATE_DIR,
             "stale_after_s": int(c["stale-after"]),
             "log_level": str(c["log-level"]),
@@ -556,6 +668,28 @@ class SmoObservabilityCharm(ops.CharmBase):
         return True
 
     # ------------------------------------------------------------------ reconcile
+    def _push_credentials(self, creds: dict) -> bool:
+        """The secret's values the configuration uses, as files only the connector reads. True if any changed."""
+        changed = False
+        if self.config.get("oauth2-token-url"):
+            changed |= self._push(f"{SECRETS}/client-secret", creds["client-secret"], secret=True)
+        elif creds.get("token"):
+            changed |= self._push(f"{SECRETS}/token", creds["token"], secret=True)
+        if self.config.get("snmp-enabled"):
+            for k in ("snmp-auth-key", "snmp-priv-key", "snmp-community"):
+                if creds.get(k):
+                    changed |= self._push(f"{SECRETS}/{k}", creds[k].strip() + "\n", secret=True)
+        if creds.get("ves-password"):
+            changed |= self._push(f"{SECRETS}/ves-password", creds["ves-password"], secret=True)
+        if self.config.get("pm-sftp-host"):
+            if creds.get("sftp-private-key"):
+                changed |= self._push(
+                    f"{SECRETS}/sftp-private-key", creds["sftp-private-key"].strip() + "\n", secret=True
+                )
+            else:
+                changed |= self._push(f"{SECRETS}/sftp-password", creds["sftp-password"], secret=True)
+        return changed
+
     def _reconcile(self, _event=None) -> None:
         if self._problems() or not self.container.can_connect():
             return
@@ -569,20 +703,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                 self.dashboards.add_dashboard(Path(DASHBOARD_21).read_text(encoding="utf-8"))
             except OSError:
                 logger.warning("optional dashboard 21 missing from the charm")
-        changed = False
-        if self.config.get("oauth2-token-url"):
-            changed |= self._push(f"{SECRETS}/client-secret", creds["client-secret"], secret=True)
-        else:
-            changed |= self._push(f"{SECRETS}/token", creds["token"], secret=True)
-        if creds.get("ves-password"):
-            changed |= self._push(f"{SECRETS}/ves-password", creds["ves-password"], secret=True)
-        if self.config.get("pm-sftp-host"):
-            if creds.get("sftp-private-key"):
-                changed |= self._push(
-                    f"{SECRETS}/sftp-private-key", creds["sftp-private-key"].strip() + "\n", secret=True
-                )
-            else:
-                changed |= self._push(f"{SECRETS}/sftp-password", creds["sftp-password"], secret=True)
+        changed = self._push_credentials(creds)
         if self.config.get("pm-streaming"):
             st = self._stream_secret()
             if not st:
@@ -608,7 +729,10 @@ class SmoObservabilityCharm(ops.CharmBase):
             self.container.restart(SERVICE)  # reads config, token and certificates at start
         else:
             self.container.replan()
-        self.unit.set_ports(HTTP_PORT, TLS_PORT)
+        ports = [ops.Port("tcp", HTTP_PORT), ops.Port("tcp", TLS_PORT)]
+        if self.config.get("snmp-enabled"):
+            ports.append(ops.Port("udp", int(self.config["snmp-port"])))
+        self.unit.set_ports(*ports)
         self.unit.set_workload_version(self._version() or "")
 
     def _version(self) -> str | None:
@@ -775,6 +899,15 @@ class SmoObservabilityCharm(ops.CharmBase):
             if caps
             else str(bool(cfg["pm_files"].get("sftp")))
         )
+        results["snmp-fm-notifications"] = (
+            (
+                "True (listening)"
+                if ifs.get("snmp-fm-notifications", {}).get("status") == "listening"
+                else f"False ({ifs.get('snmp-fm-notifications', {}).get('status', 'not_configured')})"
+            )
+            if caps
+            else str(bool(cfg.get("snmp", {}).get("enabled")))
+        )
         results["r1-dme"] = (
             (
                 "True"
@@ -811,6 +944,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                             "smo_notifications_received_total",
                             "smo_pm_files_total",
                             "smo_r1_items_total",
+                            "smo_snmp_notifications_total",
                             "smo_pm_series",
                             "smo_stream_connections",
                             "smo_stream_units_total",

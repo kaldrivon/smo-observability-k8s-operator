@@ -130,6 +130,10 @@ lists all of them with descriptions; [CONFIGURATION](https://github.com/kaldrivo
 - OAuth 2.0 instead of a static token: `oauth2-token-url`, `oauth2-client-id`, `oauth2-scope`, `oauth2-auth-method`; key `client-secret` in the secret
 - Live notifications, files as soon as ready, streams: `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming`
 - VES events: `ves-enabled`, `ves-user`; key `ves-password` in the secret
+- Alarms over SNMP (traps and informs from an element manager's FM SNMP northbound interface or a network
+  function, any vendor): `snmp-enabled`, `snmp-v3-user` (keys `snmp-auth-key`, `snmp-priv-key`) or `snmp-allow-v2c`
+  (key `snmp-community`), `snmp-port` (UDP, default 1162), `snmp-mapping` (YAML describing the sender's MIB; empty
+  uses IETF RFC 3877). Works without `smo-url` too: then the charm is an SNMP alarm receiver only
 - Fewer series: `measurement-allowlist`, `max-pm-series`, `pm-per-object`
 - Reach the system through the model's web proxy: `use-juju-proxy=true` (the model's `juju-https-proxy` and `juju-no-proxy`)
 - Active-standby: `ha-mode=kubernetes-lease`, deployed with `--trust`, `juju add-unit`
@@ -211,6 +215,9 @@ those yourself.
 - O-RAN R1 standardizes how data is found and delivered, not the format of each data type: R1 items that are not
   TS 28.111 alarm records or VES 7.x events are counted, not used.
 - The TS 28.111 alarm list is polled (no notifications).
+- SNMP: notifications only. Alarms raised before the connector first listened are not known until the sender
+  repeats them (resynchronisation over SNMP GET is not implemented); the active set is kept across restarts.
+  Notifications the mapping does not cover are counted and logged, not guessed.
 - Live notifications need the management system to reach the connector's port 8443 (`callback-base-url`); without
   them alarms are still read every `fault-poll-interval` seconds.
 - Some dashboards need data the management system may not offer (coordinates for the map, intent reports,

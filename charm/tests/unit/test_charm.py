@@ -636,3 +636,79 @@ def test_sftp_needs_a_credential(tmp_path):
     assert out.unit_status == ops.BlockedStatus(
         "credentials-secret has no `sftp-password` or `sftp-private-key` (needed by pm-sftp-host)"
     )
+
+
+MAPPING = """
+raise_notifications: [1.3.6.1.4.1.99999.2.0.1]
+clear_notifications: [1.3.6.1.4.1.99999.2.0.2]
+fields: {alarm_id: 1.3.6.1.4.1.99999.1.1, managed_object: 1.3.6.1.4.1.99999.1.2, severity: 1.3.6.1.4.1.99999.1.3}
+"""
+
+
+def test_snmp_renders_v3_v2c_mapping_and_opens_the_udp_port(tmp_path):
+    s = testing.Secret(
+        tracked_content={
+            "token": "t",
+            "snmp-auth-key": "Au7hValue",
+            "snmp-priv-key": "Pr1vValue",
+            "snmp-community": "C0mmValue",
+        },
+        owner=None,
+    )
+    st = testing.State(
+        leader=True,
+        containers={container(tmp_path)},
+        secrets={s},
+        relations={testing.PeerRelation("smo-peers")},
+        config={
+            "smo-url": "https://smo.example:8770",
+            "credentials-secret": s.id,
+            "snmp-enabled": True,
+            "snmp-v3-user": "fm-nbi",
+            "snmp-v3-engine-id": "0x80001f8880c71100000000",
+            "snmp-allow-v2c": True,
+            "snmp-allowed-sources": "10.0.0.0/8, 192.0.2.7",
+            "snmp-mapping": MAPPING,
+        },
+    )
+    out = ctx().run(ctx().on.config_changed(), st)
+    snmp = _cfg(tmp_path)["snmp"]
+    assert snmp["v3_user"]["name"] == "fm-nbi" and snmp["v3_user"]["auth_key_file"].endswith("snmp-auth-key")
+    assert snmp["v2c_community_file"].endswith("snmp-community")
+    assert snmp["allowed_sources"] == ["10.0.0.0/8", "192.0.2.7"]
+    assert snmp["mapping"]["fields"]["severity"] == "1.3.6.1.4.1.99999.1.3"
+    assert (tmp_path / "secrets" / "snmp-priv-key").read_text() == "Pr1vValue\n"
+    text = (tmp_path / "config.yaml").read_text()
+    assert not [v for v in ("Au7hValue", "Pr1vValue", "C0mmValue") if v in text]
+    assert ops.Port("udp", 1162) in out.opened_ports
+
+
+def test_snmp_alone_needs_no_management_system_or_token(tmp_path):
+    s = testing.Secret(tracked_content={"snmp-community": "c0m"}, owner=None)
+    st = testing.State(
+        leader=True,
+        containers={container(tmp_path)},
+        secrets={s},
+        relations={testing.PeerRelation("smo-peers")},
+        config={"credentials-secret": s.id, "snmp-enabled": True, "snmp-allow-v2c": True},
+    )
+    ctx().run(ctx().on.config_changed(), st)
+    cfg = _cfg(tmp_path)
+    assert "url" not in cfg["source"] and cfg["snmp"]["enabled"]
+
+
+def test_snmp_problems_block(tmp_path):
+    def status(**c):
+        s = testing.Secret(tracked_content={"token": "t", "snmp-community": "x"}, owner=None)
+        st = testing.State(
+            containers={container(tmp_path)},
+            secrets={s},
+            config={"smo-url": "https://smo.example:8770", "credentials-secret": s.id, "snmp-enabled": True, **c},
+        )
+        return ctx().run(ctx().on.config_changed(), st).unit_status
+
+    assert "snmp-v3-user or snmp-allow-v2c" in status().message
+    assert "unknown key" in status(**{"snmp-allow-v2c": True, "snmp-mapping": "traps: [1.2.3]"}).message
+    assert "list of OIDs" in status(**{"snmp-allow-v2c": True, "snmp-mapping": "raise_notifications: [abc]"}).message
+    blocked = status(**{"snmp-v3-user": "u"})
+    assert "snmp-auth-key" in blocked.message and "snmp-priv-key" in blocked.message

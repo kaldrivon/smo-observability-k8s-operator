@@ -24,6 +24,8 @@ from .adapters.oran.r1_dme import INTERFACE as R1_IF, R1Dme, kind_of
 from .adapters.ves import receiver as ves
 from .models.alarm import from_alarm_record
 from .collection.sftp_files import INTERFACE as SFTP_IF, SftpFiles
+from .adapters.snmp.mapping import interpret as snmp_interpret
+from .adapters.snmp.receiver import INTERFACE as SNMP_IF, SnmpReceiver
 from .adapters.threegpp.filedata import INTERFACE as FILE_IF, FileDataReporting
 from .adapters.threegpp.intent import INTERFACE as INTENT_IF, IntentReports, IntentStatus
 from .adapters.threegpp.provisioning import INTERFACE as PROV_IF, ProvMnS
@@ -85,6 +87,13 @@ class Runtime:
         self.ves_alarms = AlarmStore(f"{s.source.id}-ves", self._on_alarm)
         self.r1 = R1Dme(s, self.client) if s.r1.enabled else None
         self.r1_alarms = AlarmStore(f"{s.source.id}-r1", self._on_alarm, polled=True)
+        # SNMP: notifications only (no list to read), so the active set is kept across restarts in state_dir
+        self.snmp = SnmpReceiver(s.snmp, self.on_snmp, self.on_snmp_refused) if s.snmp.enabled else None
+        self.snmp_alarms = AlarmStore(f"{s.source.id}-snmp", self._on_alarm)
+        self._snmp_last = 0.0
+        self._snmp_warned: set[tuple] = set()
+        if self.snmp:
+            self._load_snmp_alarms()
         self._r1_alarm_types: set[str] = set()
         self._r1_warned: set[str] = set()
         self._r1_ves_seen: OrderedDict[tuple, None] = OrderedDict()   # VES events already used (one-time answers repeat)
@@ -112,7 +121,7 @@ class Runtime:
     # ------------------------------------------------------------------ helpers
     def alarm_stores(self) -> list[AlarmStore]:
         return ([self.alarms] + ([self.ves_alarms] if self.settings.ves.accept_fault else [])
-                + ([self.r1_alarms] if self.r1 else []))
+                + ([self.r1_alarms] if self.r1 else []) + ([self.snmp_alarms] if self.snmp else []))
 
     def _on_alarm(self, kind: str, a: Alarm, reason: str) -> None:
         self.m.alarm_events.labels(a.source, kind, reason).inc()
@@ -493,6 +502,82 @@ class Runtime:
             if wake is not None and wake.is_set():
                 wake.clear()
 
+    # ------------------------------------------------------------------ SNMP fault notifications
+    def on_snmp(self, sender: str, varbinds: list) -> None:
+        from datetime import datetime, timezone
+        src = self.settings.source.id
+        it = snmp_interpret(varbinds, self.settings.snmp.mapping, datetime.now(timezone.utc))
+        self._snmp_last = time.time()
+        self._ok(SNMP_IF)
+        if it.kind == "unmapped":
+            self.m.snmp_notifications.labels(src, "unmapped").inc()
+            if (it.trap_oid,) not in self._snmp_warned and len(self._snmp_warned) < 200:
+                self._snmp_warned.add((it.trap_oid,))
+                # the OIDs (not the values) are what a mapping needs; shown once per notification type
+                self.events.emit("snmp.notification_unmapped", level="warning", source=src, sender=sender,
+                                 trap_oid=it.trap_oid, varbind_oids=it.varbind_oids[:40])
+            return
+        if it.kind == "heartbeat":
+            self.m.snmp_notifications.labels(src, "heartbeat").inc()
+            return
+        if it.kind == "raise":
+            self.snmp_alarms.notify("notifyNewAlarm", it.body)
+            self.m.snmp_notifications.labels(src, "raised").inc()
+        else:
+            self.snmp_alarms.notify("notifyClearedAlarm", it.body)
+            self.m.snmp_notifications.labels(src, "cleared").inc()
+        self._save_snmp_alarms()
+
+    def on_snmp_refused(self, sender: str, reason: str) -> None:
+        src = self.settings.source.id
+        self.m.snmp_notifications.labels(src, "refused").inc()
+        if (sender, reason) not in self._snmp_warned and len(self._snmp_warned) < 200:
+            self._snmp_warned.add((sender, reason))
+            self.events.emit("snmp.notification_refused", level="warning", source=src, sender=sender, reason=reason)
+
+    async def _snmp_watch(self) -> None:
+        """With heartbeat_timeout_s: the interface is down when nothing arrived for that long."""
+        limit = self.settings.snmp.heartbeat_timeout_s
+        while not self._stop.is_set():
+            if self._snmp_last and time.time() - self._snmp_last > limit:
+                self._fail(SNMP_IF, TimeoutError(f"no SNMP notification for {limit} s"))
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=min(30, limit))
+
+    def _snmp_file(self):
+        d = self.settings.state_dir
+        return d / f"snmp-alarms-{self.settings.source.id}.json" if d else None
+
+    def _load_snmp_alarms(self) -> None:
+        import json
+        f = self._snmp_file()
+        if f is None or not f.exists():
+            return
+        try:
+            records = json.loads(f.read_text())
+            alarms = [from_alarm_record(self.snmp_alarms.source, aid, r) for aid, r in records.items()]
+        except (OSError, ValueError, AttributeError):
+            return
+        self.snmp_alarms.reconcile(alarms)              # reason initial_sync: restored, not new
+
+    def _save_snmp_alarms(self) -> None:
+        import json
+        f = self._snmp_file()
+        if f is None:
+            return
+        out = {a.alarm_id: {"perceivedSeverity": a.severity, "objectInstance": a.object_instance,
+                            "alarmType": a.alarm_type, "probableCause": a.probable_cause,
+                            "specificProblem": a.specific_problem, "additionalText": a.additional_text,
+                            "alarmRaisedTime": a.raised.isoformat() if a.raised else None,
+                            "ackState": a.ack_state} for a in self.snmp_alarms.active.values()}
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(out))
+            tmp.replace(f)
+        except OSError:
+            pass
+
     # ------------------------------------------------------------------ files already read (kept across restarts)
     def _processed_file(self):
         d = self.settings.state_dir
@@ -723,12 +808,26 @@ class Runtime:
         if self.intent_reader and s.intent.enabled and s.intent.report_dns:
             t.append(asyncio.create_task(self._loop("intent", INTENT_IF, s.intent.interval_s, self.sync_intents),
                                          name="intent"))
+        if self.snmp:
+            try:
+                self.snmp.start()
+                self.events.emit("snmp.listening", source=s.source.id, port=s.snmp.port,
+                                 v3=bool(s.snmp.v3_user), v2c=bool(s.snmp.v2c_community_file))
+            except OSError as e:
+                self._fail(SNMP_IF, e)
+                self.events.emit("snmp.listen_failed", level="error", source=s.source.id, port=s.snmp.port,
+                                 reason=str(e))
+            if s.snmp.heartbeat_timeout_s:
+                t.append(asyncio.create_task(self._snmp_watch(), name="snmp-watch"))
         if not self.leader:
             self.ready = True
 
     async def stop(self) -> None:
         self.events.emit("connector.stopping", source=self.settings.source.id)
         self._stop.set()
+        if self.snmp:
+            with suppress(Exception):
+                self.snmp.stop()
         await self.drop_subscription()
         await self.drop_file_subscription()
         for task in self._tasks:

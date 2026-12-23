@@ -45,6 +45,7 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_pm_suspect_values` | gauge | nf, source | Values flagged suspect by the producer (cumulative since start) |
 | `smo_pm_values_unavailable` | gauge | source | Measurement results the producer left empty (cumulative; not exported as zero) |
 | `smo_r1_items_total` | counter | dme_type, kind, source | Items received over O-RAN R1 data requests, by DME type and kind (alarm_record, ves_event, already_seen, unrecognized) |
+| `smo_snmp_notifications_total` | counter | result, source | SNMP notifications received, by result (raised, cleared, heartbeat, unmapped, refused) |
 | `smo_stream_connections` | gauge |  | Open TS 28.532 streaming connections from the producer |
 | `smo_stream_units_total` | counter |  | Performance data stream units received, by result (info, data, unknown_stream, invalid) |
 | `smo_subscription_active` | gauge | interface, source | 1 while the connector's own subscription exists |

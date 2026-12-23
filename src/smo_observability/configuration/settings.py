@@ -99,9 +99,11 @@ class SourceConfig(Strict):
                 if getattr(self, field) is None:
                     object.__setattr__(self, field, HttpUrl(base + path))
                     self._derived.add(field)
-        if not self.mns_root and not self.tmf639_base and not self.tmf642_base:
-            raise ValueError("give url, or at least one of mns_root, tmf639_base or tmf642_base")
         return self
+
+    @property
+    def has_management_system(self) -> bool:
+        return bool(self.mns_root or self.tmf639_base or self.tmf642_base)
 
     @property
     def derived(self) -> set:
@@ -271,6 +273,113 @@ class StreamingConfig(Strict):
     max_frame_bytes: int = Field(1_000_000, ge=1_000, le=50_000_000)
 
 
+OID_PATTERN = r"^[0-9]+(\.[0-9]+)+$"
+# IETF RFC 3877 (ALARM-MIB, mib-2 118): the standard SNMP alarm notifications. Other agents (an element manager's
+# FM SNMP northbound interface, a network function) are described by a mapping from their own MIB.
+RFC3877_ACTIVE_STATE = "1.3.6.1.2.1.118.0.2"          # alarmActiveState
+RFC3877_CLEAR_STATE = "1.3.6.1.2.1.118.0.3"           # alarmClearState
+RFC3877_RESOURCE_ID = "1.3.6.1.2.1.118.1.2.2.1.10"    # alarmActiveResourceId
+RFC3877_MODEL_POINTER = "1.3.6.1.2.1.118.1.2.2.1.13"  # alarmActiveModelPointer
+ITU_SEVERITIES = {"1": "CLEARED", "2": "INDETERMINATE", "3": "CRITICAL", "4": "MAJOR", "5": "MINOR", "6": "WARNING"}
+
+
+class SnmpFields(Strict):
+    """Which varbind carries what. Each value is a varbind OID; a varbind matches it exactly or as a prefix (the
+    column OID of a table: the instance index follows)."""
+    alarm_id: Optional[str] = Field(None, pattern=OID_PATTERN, description="Alarm identifier, when the MIB has one. "
+                                                                         "Unset: the alarm is identified by `identity`.")
+    managed_object: Optional[str] = Field(RFC3877_RESOURCE_ID, pattern=OID_PATTERN)
+    severity: Optional[str] = Field(None, pattern=OID_PATTERN)
+    specific_problem: Optional[str] = Field(RFC3877_MODEL_POINTER, pattern=OID_PATTERN)
+    probable_cause: Optional[str] = Field(None, pattern=OID_PATTERN)
+    event_type: Optional[str] = Field(None, pattern=OID_PATTERN)
+    additional_text: Optional[str] = Field(None, pattern=OID_PATTERN)
+    event_time: Optional[str] = Field(None, pattern=OID_PATTERN, description="A DateAndTime varbind. Unset: the "
+                                                                           "time the notification was received.")
+
+
+class SnmpMapping(Strict):
+    """How the agent's notifications become alarms. The defaults are IETF RFC 3877 (ALARM-MIB)."""
+    raise_notifications: list[str] = Field(default_factory=lambda: [RFC3877_ACTIVE_STATE],
+                                           description="snmpTrapOID values that raise or change an alarm")
+    clear_notifications: list[str] = Field(default_factory=lambda: [RFC3877_CLEAR_STATE])
+    heartbeat_notifications: list[str] = Field(default_factory=list, description="Notifications that only show "
+                                                                                 "the agent is alive")
+    severity_by_notification: dict[str, str] = Field(default_factory=dict, description="For MIBs with one "
+                                                     "notification per severity: snmpTrapOID → severity")
+    severity_values: dict[str, str] = Field(default_factory=lambda: dict(ITU_SEVERITIES), description="Severity "
+                                            "varbind value → X.733 severity (default: ITU ItuPerceivedSeverity)")
+    fields: SnmpFields = Field(default_factory=SnmpFields)
+    identity: list[Literal["managed_object", "specific_problem", "probable_cause", "event_type"]] = Field(
+        default_factory=lambda: ["managed_object", "specific_problem", "probable_cause", "event_type"],
+        description="Fields that identify an alarm when `fields.alarm_id` is unset (raise and clear must match)")
+
+    @field_validator("raise_notifications", "clear_notifications", "heartbeat_notifications")
+    @classmethod
+    def _oids(cls, v):
+        import re
+        for o in v:
+            if not re.match(OID_PATTERN, o):
+                raise ValueError(f"not an OID: {o!r}")
+        return v
+
+    @field_validator("severity_by_notification", "severity_values")
+    @classmethod
+    def _severities(cls, v):
+        allowed = set(ITU_SEVERITIES.values())
+        for k, sev in v.items():
+            if str(sev).upper() not in allowed:
+                raise ValueError(f"{k}: severity must be one of {sorted(allowed)}")
+        return {str(k): str(sev).upper() for k, sev in v.items()}
+
+    @model_validator(mode="after")
+    def _distinct(self):
+        if set(self.raise_notifications) & set(self.clear_notifications):
+            raise ValueError("a notification cannot both raise and clear (use severity_values for one with a "
+                             "severity varbind that can be cleared)")
+        return self
+
+
+class SnmpV3User(Strict):
+    name: str = Field(min_length=1, max_length=32)
+    auth_protocol: Literal["SHA", "SHA-224", "SHA-256", "SHA-384", "SHA-512"] = "SHA-256"
+    auth_key_file: Path
+    priv_protocol: Literal["AES-128", "AES-192", "AES-256"] = "AES-128"
+    priv_key_file: Path
+    engine_id: Optional[str] = Field(None, pattern=r"^(0x)?[0-9A-Fa-f]{10,64}$", description="The sending agent's "
+                                     "snmpEngineID (hex). Needed for traps; informs work without it.")
+
+
+class SnmpConfig(Strict):
+    """SNMP fault notifications (traps and informs) from an agent: an element manager's FM SNMP northbound
+    interface or a network function. Read only: the connector receives, it never sends a SET."""
+    enabled: bool = False
+    host: str = "0.0.0.0"
+    port: int = Field(1162, ge=1, le=65535, description="UDP port. 162 needs privileges the container does not have.")
+    v3_user: Optional[SnmpV3User] = Field(None, description="SNMPv3 with authentication and privacy (authPriv)")
+    v2c_community_file: Optional[Path] = Field(None, description="SNMPv2c community. v2c sends it in clear text: "
+                                               "use only on a trusted network. SNMPv1 is never accepted.")
+    allowed_sources: list[str] = Field(default_factory=list, description="Sender addresses or networks (CIDR) "
+                                       "accepted. Empty: any sender with valid credentials.")
+    heartbeat_timeout_s: int = Field(0, ge=0, le=86400, description="Report the interface down when nothing "
+                                     "arrives for this long (0: off). Use with heartbeat notifications.")
+    mapping: SnmpMapping = Field(default_factory=SnmpMapping)
+
+    @field_validator("allowed_sources")
+    @classmethod
+    def _nets(cls, v):
+        import ipaddress
+        for n in v:
+            ipaddress.ip_network(n, strict=False)
+        return v
+
+    @model_validator(mode="after")
+    def _credentials(self):
+        if self.enabled and not (self.v3_user or self.v2c_community_file):
+            raise ValueError("snmp.enabled needs snmp.v3_user or snmp.v2c_community_file")
+        return self
+
+
 class R1Config(Strict):
     """O-RAN R1 data management and exposure, consumer side (R1AP clause 7): data requests for the listed DME types,
     pulled over HTTP. Items in a published standard format are used (TS 28.111 AlarmRecords, VES 7.x events); others
@@ -296,6 +405,7 @@ class R1Config(Strict):
 class Settings(Strict):
     source: SourceConfig
     r1: R1Config = Field(default_factory=R1Config)
+    snmp: SnmpConfig = Field(default_factory=SnmpConfig)
     fault: FaultConfig = Field(default_factory=FaultConfig)
     inventory: InventoryConfig = Field(default_factory=InventoryConfig)
     pm_files: PmFilesConfig = Field(default_factory=PmFilesConfig)
@@ -313,6 +423,9 @@ class Settings(Strict):
 
     @model_validator(mode="after")
     def _fault_source(self):
+        if not self.source.has_management_system and not self.snmp.enabled:
+            raise ValueError("give source.url, or at least one of source.mns_root, tmf639_base or tmf642_base "
+                             "(or only snmp.enabled, for SNMP fault notifications alone)")
         if self.fault.enabled and self.fault.interface == "tmf642-alarm-management" and not self.source.tmf642_base:
             raise ValueError("fault.interface tmf642-alarm-management needs source.tmf642_base")
         if self.fault.enabled and self.fault.interface == "3gpp-fault-mns" and not self.source.mns_root:

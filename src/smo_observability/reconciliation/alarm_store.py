@@ -123,6 +123,7 @@ class AlarmStore:
                     self.stats[kind] += 1
                     return kind
                 cur = self._from_body(aid, body, etime)
+                cur.raised = parse_time(body.get("alarmRaisedTime"))     # unknown: no time to clear from a guess
             cur.severity = "CLEARED"
             cur.cleared = parse_time(body.get("alarmClearedTime")) or etime
             self.active.pop(aid, None)

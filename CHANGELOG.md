@@ -19,6 +19,16 @@
   connector chose when it started, not `auto`.
 - Right after a start or restart the unit shows waiting `connector discovering the management system's interfaces`
   instead of active `0 interface(s) available`.
+- **Alarms over SNMP.** The connector can receive SNMP fault notifications (traps and informs; SNMPv3 authPriv,
+  or SNMPv2c when allowed; SNMPv1 never), for example from an element manager's FM SNMP northbound interface or a
+  network function, from any vendor. Receive only. IETF RFC 3877 (ALARM-MIB) is built in; any other MIB is
+  described by a mapping (raise, clear and heartbeat notifications, and the varbinds of the alarm ID, object,
+  severity and problem). Unmapped notifications are counted and logged with their OIDs. Alarms have source
+  `<id>-snmp` and are kept across restarts. SNMP can be the only source. Charm: `snmp-enabled`, `snmp-port`
+  (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
+  secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
+  The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- A clear for an alarm the connector never saw raised no longer counts as a time to clear of 0 s.
 - A polled alarm source (the TS 28.111 alarm list, R1 alarm records, or no subscription of the connector's own) reports
   its changes with reason `polled`: they count for time to clear and no longer as reconciliation corrections, which
   now mean missed notifications only. Dashboard 03 time to clear works for polled sources; empty tiles say why.

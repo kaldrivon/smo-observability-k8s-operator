@@ -51,6 +51,19 @@ Threshold is an example; tune it.
 - VES fault events change nothing while a type with TS 28.111 alarm records is also configured and answers: the
   alarm records are the active set.
 
+## SNMP alarms
+
+- `smo_snmp_notifications_total{result="unmapped"}` grows, no alarms: the mapping does not cover the sender's
+  notifications. The event `snmp.notification_unmapped` (once per notification type) gives the snmpTrapOID and the
+  varbind OIDs; put them in `snmp.mapping` (CONFIGURATION).
+- `result="refused"` grows: `snmp.notification_refused` says why: SNMPv1 (never accepted), SNMPv3 below authPriv,
+  SNMPv2c not configured, or a sender outside `snmp.allowed_sources`.
+- Nothing counted at all: the sender uses another port (default 1162, not 162), a wrong community or user (dropped
+  before the connector sees them, by design), or for SNMPv3 traps another engine ID than `snmp.v3_user.engine_id`.
+  `snmp.listen_failed` at start: the port is taken.
+- Severity always INDETERMINATE: the notifications carry none (true for the RFC 3877 default) or `fields.severity` /
+  `severity_values` do not match the sender's values.
+
 ## PRB
 `SmoHighPrbUtilisation` only fires for producers that use TS 28.552 names and percentages. Check the unit.
 

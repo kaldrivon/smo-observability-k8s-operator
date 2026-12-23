@@ -75,6 +75,67 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `ves.accept_fault` | false | Also keep VES fault events (separate `<id>-ves` source) |
 | `intent.enabled`, `intent.report_dns` [intent-report-dns], `intent.interval_s` | off | TS 28.312 IntentReport DNs |
 
+## `snmp` — SNMP fault notifications
+
+Traps and informs from an SNMP agent: an element manager's FM SNMP northbound interface, or a network function.
+Receive only: the connector never sends a SET. Alarms go to their own set, source label `<id>-snmp`. With only
+`snmp.enabled` (no `source.url`, `mns_root` or TMF base), the connector runs as an SNMP alarm receiver alone.
+
+| Key [charm option] | Default | Meaning |
+|---|---|---|
+| `snmp.enabled` [snmp-enabled] | false | Listen for notifications |
+| `snmp.host`, `snmp.port` [snmp-port] | `0.0.0.0`, 1162 | UDP address. Point the sender at this port (162 needs privileges the container does not have) |
+| `snmp.v3_user.name` [snmp-v3-user] | — | SNMPv3 user; authentication and privacy (authPriv) are required, lower levels are refused |
+| `snmp.v3_user.auth_protocol` [snmp-v3-auth-protocol], `.auth_key_file` [secret key `snmp-auth-key`] | SHA-256 | SHA, SHA-224, SHA-256, SHA-384, SHA-512 |
+| `snmp.v3_user.priv_protocol` [snmp-v3-priv-protocol], `.priv_key_file` [secret key `snmp-priv-key`] | AES-128 | AES-128, AES-192, AES-256 |
+| `snmp.v3_user.engine_id` [snmp-v3-engine-id] | — | The sender's snmpEngineID (hex). Needed for SNMPv3 traps; informs work without it |
+| `snmp.v2c_community_file` [snmp-allow-v2c, secret key `snmp-community`] | — | Also accept SNMPv2c with this community. Not encrypted: trusted networks only. SNMPv1 is never accepted |
+| `snmp.allowed_sources` [snmp-allowed-sources] | [] | Sender addresses or networks (CIDR); empty accepts any sender with valid credentials |
+| `snmp.heartbeat_timeout_s` [snmp-heartbeat-timeout] | 0 | The interface is reported down when nothing arrives for this long (0: off) |
+| `snmp.mapping` [snmp-mapping, YAML] | IETF RFC 3877 | How notifications become alarms (below) |
+
+### `snmp.mapping`
+
+The default is IETF RFC 3877 (ALARM-MIB): `alarmActiveState` (1.3.6.1.2.1.118.0.2) raises, `alarmClearState`
+(1.3.6.1.2.1.118.0.3) clears, the resource is `alarmActiveResourceId` and the problem `alarmActiveModelPointer`.
+Those notifications carry no severity, so such alarms are INDETERMINATE.
+
+For any other agent, describe its MIB. Nothing in the connector is specific to a vendor:
+
+| Key | Meaning |
+|---|---|
+| `raise_notifications` | snmpTrapOID values that raise or change an alarm |
+| `clear_notifications` | snmpTrapOID values that clear one |
+| `heartbeat_notifications` | snmpTrapOID values that only show the agent is alive |
+| `severity_by_notification` | snmpTrapOID → severity, for MIBs with one notification per severity (these also raise) |
+| `severity_values` | severity varbind value → X.733 severity. Default: ItuPerceivedSeverity (1 cleared, 2 indeterminate, 3 critical, 4 major, 5 minor, 6 warning). A value that maps to CLEARED clears the alarm |
+| `fields.alarm_id`, `.managed_object`, `.severity`, `.specific_problem`, `.probable_cause`, `.event_type`, `.additional_text`, `.event_time` | Varbind OIDs. A varbind matches its OID exactly or as a prefix (a table column: the instance index follows). `event_time` is a DateAndTime (no zone given: read as UTC); unset: the receive time |
+| `identity` | When `fields.alarm_id` is unset, the fields that identify an alarm (raise and clear must carry the same values). Default: managed_object, specific_problem, probable_cause, event_type |
+
+Example (illustrative OIDs under the example enterprise arc 99999; take the real ones from the sender's MIB):
+
+```yaml
+snmp:
+  enabled: true
+  v3_user: {name: fm-nbi, auth_key_file: /run/secrets/snmp-auth-key, priv_key_file: /run/secrets/snmp-priv-key,
+            engine_id: "0x80001f8880c71100000000"}
+  mapping:
+    raise_notifications: [1.3.6.1.4.1.99999.2.0.1]
+    clear_notifications: [1.3.6.1.4.1.99999.2.0.2]
+    heartbeat_notifications: [1.3.6.1.4.1.99999.2.0.9]
+    fields:
+      alarm_id: 1.3.6.1.4.1.99999.1.1
+      managed_object: 1.3.6.1.4.1.99999.1.2
+      severity: 1.3.6.1.4.1.99999.1.3
+      specific_problem: 1.3.6.1.4.1.99999.1.4
+      event_time: 1.3.6.1.4.1.99999.1.5
+```
+
+A notification the mapping does not cover is counted (`smo_snmp_notifications_total{result="unmapped"}`) and
+logged once per notification type as `snmp.notification_unmapped`, with its snmpTrapOID and varbind OIDs (not the
+values): what you need to write the mapping. Active SNMP alarms are kept in `state_dir`, because a trap-only
+source cannot be read again after a restart.
+
 ## Cardinality
 
 | Key | Default | Meaning |

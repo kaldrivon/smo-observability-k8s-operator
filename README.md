@@ -27,6 +27,7 @@ standalone as a container or Python package. Version 0.1.0.
 | Performance: measurement files and streams | 3GPP TS 28.532 file data reporting and streaming, TS 32.435 XML (also from an SFTP directory) |
 | Alarms and events in O-RAN R1 data | O-RAN R1 data management and exposure (R1AP): TS 28.111 alarm records, VES 7.x events |
 | Performance and faults pushed by the system | ONAP VES 7.x |
+| Alarms over SNMP (traps and informs, v3 authPriv or v2c), e.g. from an element manager's FM SNMP northbound interface | IETF RFC 3877 (ALARM-MIB), or a mapping of the sender's MIB |
 | Inventory, locations and allowlisted attributes | TM Forum TMF639, 3GPP TS 28.532 Provisioning MnS (read only) |
 | Intent fulfilment | 3GPP TS 28.312 IntentReport |
 | Authentication | RFC 6750 bearer token, or OAuth 2.0 client credentials (RFC 6749) |
@@ -72,4 +73,4 @@ smo-observability run --config config.yaml                # metrics on http://lo
 
 Apache-2.0 for the connector. The charm libraries in `charm/lib/` are Canonical's, under their own license headers.
 Third-party Python packages in the image keep their own licences, listed in `sbom/` (for example asyncssh, used for
-SFTP, is EPL-2.0 OR GPL-2.0-or-later).
+SFTP, is EPL-2.0 OR GPL-2.0-or-later; pysnmp and pyasn1, used for SNMP, are BSD-2-Clause).
