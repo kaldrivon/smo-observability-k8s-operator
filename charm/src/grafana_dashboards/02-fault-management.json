@@ -1,7 +1,7 @@
 {
   "uid": "kdv-smo-02",
   "title": "Kaldrivon SMO Observability / 02 Fault Management",
-  "description": "Active alarms from the 3GPP TS 28.532 Fault Supervision MnS (alarm list + notifications), reconciled by the connector. Alarm lifecycle details come from Loki events (alarm.new / changed / acknowledged / cleared). The connector never acknowledges or clears alarms.",
+  "description": "Active alarms from the management system (3GPP Fault Supervision MnS or TS 28.111 alarm list, TMF642, and when turned on R1, VES and SNMP), reconciled by the connector: counts, the list of active alarms, and their lifecycle from Loki events (alarm.new / changed / acknowledged / cleared). The connector never acknowledges or clears alarms.",
   "tags": [
     "kaldrivon",
     "smo-observability",
@@ -757,6 +757,160 @@
         "wrapLogMessage": true,
         "sortOrder": "Descending"
       }
+    },
+    {
+      "type": "table",
+      "title": "Alarm history (one row per event)",
+      "description": "Every raise, change, acknowledgement, comment and clear in the selected time range, as the connector recorded it (kept as long as Loki keeps logs). reason: notification, polled (read from a list without notifications), reconciled (a missed notification found by a list read), initial_sync (state found at a start). Widen the time range for older history.",
+      "id": 13,
+      "datasource": {
+        "type": "loki",
+        "uid": "${lokids}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "expr": "{juju_application=~\".+\"} |= \"smo_observability.events\" | json | event=~\"alarm\\..*\" | source=~\"$source\" | perceivedSeverity=~\"$severity|CLEARED\" | nf=~\"$nf\"",
+          "queryType": "range",
+          "datasource": {
+            "type": "loki",
+            "uid": "${lokids}"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Severity"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "CRITICAL": {
+                        "text": "CRITICAL",
+                        "color": "#C4162A"
+                      },
+                      "MAJOR": {
+                        "text": "MAJOR",
+                        "color": "#FF780A"
+                      },
+                      "MINOR": {
+                        "text": "MINOR",
+                        "color": "#F2CC0C"
+                      },
+                      "WARNING": {
+                        "text": "WARNING",
+                        "color": "#5794F2"
+                      },
+                      "INDETERMINATE": {
+                        "text": "INDETERMINATE",
+                        "color": "#8E8E8E"
+                      },
+                      "CLEARED": {
+                        "text": "CLEARED",
+                        "color": "#73BF69"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Time",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "event",
+                "reason",
+                "perceivedSeverity",
+                "nf",
+                "objectInstance",
+                "specificProblem",
+                "probableCause",
+                "alarmType",
+                "ackState",
+                "additionalText",
+                "source",
+                "alarmId"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "Time": 0,
+              "event": 1,
+              "reason": 2,
+              "perceivedSeverity": 3,
+              "nf": 4,
+              "objectInstance": 5,
+              "specificProblem": 6,
+              "probableCause": 7,
+              "alarmType": 8,
+              "ackState": 9,
+              "additionalText": 10,
+              "source": 11,
+              "alarmId": 12
+            },
+            "renameByName": {
+              "event": "Event",
+              "reason": "Reason",
+              "perceivedSeverity": "Severity",
+              "nf": "Network function",
+              "objectInstance": "Managed object",
+              "specificProblem": "Specific problem",
+              "probableCause": "Probable cause",
+              "alarmType": "Type",
+              "ackState": "Acknowledged",
+              "additionalText": "Additional text",
+              "source": "Source",
+              "alarmId": "Alarm ID"
+            }
+          }
+        }
+      ]
     }
   ],
   "annotations": {

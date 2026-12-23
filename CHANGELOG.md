@@ -32,6 +32,9 @@
   managed object, severity, specific problem, probable cause, type, acknowledgement and raise time, filtered by
   source, NF and severity. New metric `smo_alarm_active_raised_timestamp_seconds` (bounded by `max-alarm-series`,
   default 1000, most severe and newest first; `smo_alarm_active_not_listed` counts the rest).
+- **Alarm history.** Dashboard 02 has an Alarm history table from Loki: one row per raise, change,
+  acknowledgement, comment and clear in the selected time range, with reason (notification, polled, reconciled,
+  initial_sync), severity, NF, object, problem and alarm ID.
 - **Mapping drafted from MIB files.** `smo-observability snmp-draft-mapping` (charm action `draft-snmp-mapping`)
   reads a sender's MIB modules offline (SMIv2, and SMIv1 TRAP-TYPE with RFC 3584 OIDs) and proposes the mapping:
   OIDs resolved across the modules, notifications classified by name, fields picked by name and syntax, severity

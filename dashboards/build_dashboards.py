@@ -275,6 +275,31 @@ def fault() -> D:
                                           '| line_format "{{.event}}  {{.perceivedSeverity}}  {{.nf}}  {{.specificProblem}}  ({{.reason}})"')],
             w=24, h=10, ds=LOKI, options={"showTime": True, "wrapLogMessage": True, "sortOrder": "Descending"},
             description="Structured events written by the connector, forwarded to Loki by Pebble (Juju `logging` relation).")
+    cols = ["Time", "event", "reason", "perceivedSeverity", "nf", "objectInstance", "specificProblem", "probableCause",
+            "alarmType", "ackState", "additionalText", "source", "alarmId"]
+    d.panel("table", "Alarm history (one row per event)",
+            [lq('{juju_application=~".+"} |= "smo_observability.events" | json | event=~"alarm\\..*" '
+                '| source=~"$source" | perceivedSeverity=~"$severity|CLEARED" | nf=~"$nf"')],
+            w=24, h=14, ds=LOKI,
+            description="Every raise, change, acknowledgement, comment and clear in the selected time range, as the "
+            "connector recorded it (kept as long as Loki keeps logs). reason: notification, polled (read from a list "
+            "without notifications), reconciled (a missed notification found by a list read), initial_sync (state "
+            "found at a start). Widen the time range for older history.",
+            transformations=[{"id": "extractFields", "options": {"source": "labels"}},
+                             {"id": "filterFieldsByName", "options": {"include": {"names": cols}}},
+                             {"id": "organize", "options": {
+                                 "indexByName": {c: i for i, c in enumerate(cols)},
+                                 "renameByName": {"event": "Event", "reason": "Reason", "perceivedSeverity": "Severity",
+                                                  "nf": "Network function", "objectInstance": "Managed object",
+                                                  "specificProblem": "Specific problem",
+                                                  "probableCause": "Probable cause", "alarmType": "Type",
+                                                  "ackState": "Acknowledged", "additionalText": "Additional text",
+                                                  "source": "Source", "alarmId": "Alarm ID"}}}],
+            overrides=[{"matcher": {"id": "byName", "options": "Severity"}, "properties": [
+                {"id": "custom.cellOptions", "value": {"type": "color-text"}},
+                {"id": "mappings", "value": [{"type": "value", "options": {
+                    **{s: {"text": s, "color": c} for s, c in SEV}, "CLEARED": {"text": "CLEARED", "color": "#73BF69"}}}]}]}],
+            options={"sortBy": [{"displayName": "Time", "desc": True}]})
     return d
 
 
