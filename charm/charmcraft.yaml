@@ -166,7 +166,16 @@ config:
     fault-poll-interval:
       type: int
       default: 60
-      description: Seconds between full alarm-list reconciliations (10-3600).
+      description: |
+        Seconds between full alarm-list reconciliations (10-3600). With an alarm list or without a subscription
+        this is how often new and cleared alarms are seen; lower it (for example 15) for fresher dashboards.
+    metrics-scrape-interval:
+      type: int
+      default: 60
+      description: |
+        Seconds between Prometheus reads of the connector's metrics (10-300). Dashboards are this much older than
+        the connector at most; lower it (for example 15) for fresher dashboards, at the cost of more samples
+        stored in Prometheus.
     fault-subscribe:
       type: boolean
       default: false

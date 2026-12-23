@@ -28,6 +28,9 @@
   (UDP 1162), `snmp-v3-*`, `snmp-allow-v2c`, `snmp-allowed-sources`, `snmp-heartbeat-timeout`, `snmp-mapping`;
   secret keys `snmp-auth-key`, `snmp-priv-key`, `snmp-community`. New metric `smo_snmp_notifications_total`.
   The image includes pysnmp and pyasn1 (BSD-2-Clause).
+- **Fresher dashboards on request.** New option `metrics-scrape-interval` (default 60 s) sets how often Prometheus
+  reads the connector. With it and `fault-poll-interval` at 15 s, an alarm change shows within about 30 seconds;
+  the user guide explains the three steps between the management system and a dashboard.
 - **Management system mistakes stay visible.** Alarms are combined only across interfaces of one system, never
   within one. Dashboard 02 has a new "Alarm data checks" section: an alarm ID listed twice in one answer, one fault
   active under several alarm IDs, and interfaces that disagree on an alarm's severity or acknowledgement are counted

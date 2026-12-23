@@ -614,6 +614,7 @@ def test_new_option_problems(tmp_path):
         ({"fault-interface": "3gpp-alarm-list"}, "needs alarm-list-dn"),
         ({"pm-sftp-host": "files.example", "pm-sftp-user": "pm"}, "needs pm-sftp-host-key"),
         ({"r1-dme-types": "a:b:1", "smo-url": "", "mns-root": "https://smo.example/3GPPManagement"}, "r1-dme-types"),
+        ({"metrics-scrape-interval": 5}, "metrics-scrape-interval"),
     ):
         st = testing.State(containers={container(tmp_path)}, secrets={secret()}, config={**base, **extra})
         out = ctx().run(ctx().on.config_changed(), st)
@@ -738,3 +739,19 @@ def test_draft_snmp_mapping_refuses_non_mib_text(tmp_path):
         c.run(
             c.on.action("draft-snmp-mapping", params={"mibs": "hello"}), testing.State(containers={container(tmp_path)})
         )
+
+
+def test_scrape_interval_is_sent_to_prometheus(tmp_path):
+    import json
+
+    rel = testing.Relation("metrics-endpoint")
+    st = testing.State(
+        leader=True,
+        containers={container(tmp_path)},
+        secrets={secret()},
+        relations={rel, testing.PeerRelation("smo-peers")},
+        config={"smo-url": "https://smo.example", "credentials-secret": secret().id, "metrics-scrape-interval": 15},
+    )
+    out = ctx().run(ctx().on.config_changed(), st)
+    jobs = json.loads(out.get_relation(rel.id).local_app_data["scrape_jobs"])
+    assert jobs[0]["scrape_interval"] == "15s"

@@ -150,8 +150,14 @@ class SmoObservabilityCharm(ops.CharmBase):
 
         self.metrics = MetricsEndpointProvider(
             self,
-            jobs=[{"static_configs": [{"targets": [f"*:{HTTP_PORT}"]}], "metrics_path": "/metrics"}],
-            refresh_event=[self.on.connector_pebble_ready, self.on.update_status],
+            jobs=[
+                {
+                    "static_configs": [{"targets": [f"*:{HTTP_PORT}"]}],
+                    "metrics_path": "/metrics",
+                    "scrape_interval": f"{self._scrape_interval()}s",
+                }
+            ],
+            refresh_event=[self.on.connector_pebble_ready, self.on.update_status, self.on.config_changed],
         )
         self.dashboards = GrafanaDashboardProvider(self)
         # observed before LogForwarder is created, so on pebble-ready the CA is written before log targets exist
@@ -238,9 +244,19 @@ class SmoObservabilityCharm(ops.CharmBase):
         out += _snmp_problems(c)
         return out
 
+    def _scrape_interval(self) -> int:
+        """metrics-scrape-interval within 10-300 s (outside: 60, reported by _problems)."""
+        try:
+            v = int(self.config.get("metrics-scrape-interval", 60))
+        except (TypeError, ValueError):
+            return 60
+        return v if 10 <= v <= 300 else 60
+
     def _problems(self) -> list[str]:
         c = self.config
         out = []
+        if not 10 <= int(c.get("metrics-scrape-interval", 60)) <= 300:
+            out.append("metrics-scrape-interval is 10 to 300 seconds")
         for k in (
             "smo-url",
             "mns-root",
