@@ -10,9 +10,9 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_alarm_events_total` | counter | event, reason, source | Alarm lifecycle events seen by the connector |
 | `smo_alarm_last_reconcile_timestamp_seconds` | gauge | source | Last successful full alarm-list sync |
 | `smo_alarm_oldest_active_raised_timestamp_seconds` | gauge | severity, source | Raise time of the oldest active alarm |
-| `smo_alarm_reconcile_corrections_total` | counter | kind, source | Differences found by full-list reconciliation (missed notifications or polling-only mode) |
+| `smo_alarm_reconcile_corrections_total` | counter | kind, source | Differences found by full-list reconciliation while notifications are received (missed notifications); a polled source has none |
 | `smo_alarm_time_to_acknowledge_seconds` | histogram | source | Raised-to-acknowledged time |
-| `smo_alarm_time_to_clear_seconds` | histogram | source | Raised-to-cleared time of alarms whose raise and clear times the producer gave |
+| `smo_alarm_time_to_clear_seconds` | histogram | source | Raised-to-cleared time: from notifications, or from list reads when the source is polled (then the clear time is the producer's or the read's) |
 | `smo_alarms_active` | gauge | severity, source | Active alarms held by the connector |
 | `smo_alarms_active_by_nf` | gauge | nf, severity, source | Active alarms per managed element |
 | `smo_alarms_unacknowledged` | gauge | severity, source | Active unacknowledged alarms |

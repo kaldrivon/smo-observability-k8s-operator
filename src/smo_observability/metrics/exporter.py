@@ -54,13 +54,15 @@ class Instruments:
                                          ["source", "interface"], registry=r)
         self.alarm_events = Counter("smo_alarm_events_total", "Alarm lifecycle events seen by the connector",
                                     ["source", "event", "reason"], registry=r)
-        self.time_to_clear = Histogram("smo_alarm_time_to_clear_seconds", "Raised-to-cleared time of alarms whose "
-                                       "raise and clear times the producer gave", ["source"], registry=r,
+        self.time_to_clear = Histogram("smo_alarm_time_to_clear_seconds", "Raised-to-cleared time: from "
+                                       "notifications, or from list reads when the source is polled (then the "
+                                       "clear time is the producer's or the read's)", ["source"], registry=r,
                                        buckets=TTC_BUCKETS)
         self.time_to_ack = Histogram("smo_alarm_time_to_acknowledge_seconds", "Raised-to-acknowledged time",
                                      ["source"], registry=r, buckets=TTC_BUCKETS)
         self.reconcile_changes = Counter("smo_alarm_reconcile_corrections_total", "Differences found by full-list "
-                                         "reconciliation (missed notifications or polling-only mode)",
+                                         "reconciliation while notifications are received (missed notifications); "
+                                         "a polled source has none",
                                          ["source", "kind"], registry=r)
         self.pm_files = Counter("smo_pm_files_total", "PM files handled, by result", ["source", "result"], registry=r)
         self.r1_items = Counter("smo_r1_items_total", "Items received over O-RAN R1 data requests, by DME type and "

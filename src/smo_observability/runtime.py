@@ -79,10 +79,12 @@ class Runtime:
                      if s.pm_files.sftp.enabled else None)
         self.tmf639 = Tmf639(s, self.client) if s.source.tmf639_base else None
         self.intent_reader = IntentReports(self.prov) if self.prov else None
-        self.alarms = AlarmStore(s.source.id, self._on_alarm)
+        # no notifications for the main store when it is polled: the alarm list, or no subscription of our own
+        self.alarms = AlarmStore(s.source.id, self._on_alarm,
+                                 polled=s.fault_interface() == "3gpp-alarm-list" or not s.fault.subscribe)
         self.ves_alarms = AlarmStore(f"{s.source.id}-ves", self._on_alarm)
         self.r1 = R1Dme(s, self.client) if s.r1.enabled else None
-        self.r1_alarms = AlarmStore(f"{s.source.id}-r1", self._on_alarm)
+        self.r1_alarms = AlarmStore(f"{s.source.id}-r1", self._on_alarm, polled=True)
         self._r1_alarm_types: set[str] = set()
         self._r1_warned: set[str] = set()
         self._r1_ves_seen: OrderedDict[tuple, None] = OrderedDict()   # VES events already used (one-time answers repeat)
@@ -91,7 +93,7 @@ class Runtime:
         self.intents: dict[str, IntentStatus] = {}
         self.alarm_count_reported: dict[str, int] = {}
         self.capabilities: dict[str, Capability] = {}
-        self.processed_files: dict[str, float] = {}
+        self.processed_files: dict[str, float] = self._load_processed()   # kept across restarts: read once
         self.callback_secret = secrets.token_urlsafe(32)
         self.files_secret = secrets.token_urlsafe(32)
         self.stream_secret = self._stream_secret() if s.streaming.enabled else None
@@ -117,7 +119,7 @@ class Runtime:
         if reason == "reconciled":
             self.m.reconcile_changes.labels(a.source, kind).inc()
         if reason != "initial_sync":
-            if kind == "cleared" and reason == "notification" and a.raised and a.cleared:
+            if kind == "cleared" and reason in ("notification", "polled") and a.raised and a.cleared:
                 self.m.time_to_clear.labels(a.source).observe(max(0.0, (a.cleared - a.raised).total_seconds()))
             if kind == "acknowledged" and a.raised and a.ack_time:
                 self.m.time_to_ack.labels(a.source).observe(max(0.0, (a.ack_time - a.raised).total_seconds()))
@@ -279,9 +281,7 @@ class Runtime:
         for info in sorted(infos, key=lambda f: str(f.get("fileReadyTime") or "")):
             if await self.process_file(info, via="list"):
                 done += 1
-        cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
-        for k in [k for k, t in self.processed_files.items() if t < cutoff]:
-            del self.processed_files[k]
+        self._prune_and_save_processed()
         return done
 
     async def sync_sftp_files(self) -> int:
@@ -313,9 +313,7 @@ class Runtime:
             self.processed_files[rf.key] = time.time()
             done += 1
         self._ok(SFTP_IF)
-        cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
-        for k in [k for k, t in self.processed_files.items() if t < cutoff]:
-            del self.processed_files[k]
+        self._prune_and_save_processed()
         return done
 
     @staticmethod
@@ -420,6 +418,7 @@ class Runtime:
                 self._fail(FILE_IF, e)
                 return False
             self.processed_files[loc] = time.time()
+            self._save_processed()
             return ok
 
     def on_file_ready(self, infos: list[dict]) -> None:
@@ -493,6 +492,43 @@ class Runtime:
                 p.cancel()
             if wake is not None and wake.is_set():
                 wake.clear()
+
+    # ------------------------------------------------------------------ files already read (kept across restarts)
+    def _processed_file(self):
+        d = self.settings.state_dir
+        return d / f"processed-files-{self.settings.source.id}.json" if d else None
+
+    def _load_processed(self) -> dict[str, float]:
+        import json
+        f = self._processed_file()
+        if f is None or not f.exists():
+            return {}
+        try:
+            data = json.loads(f.read_text())
+        except (OSError, ValueError):
+            return {}                         # unreadable: read again (worse than nothing only by duplicates)
+        cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
+        return {str(k): float(v) for k, v in data.items() if isinstance(v, (int, float)) and v >= cutoff} \
+            if isinstance(data, dict) else {}
+
+    def _save_processed(self) -> None:
+        import json
+        f = self._processed_file()
+        if f is None:
+            return
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.processed_files))
+            tmp.replace(f)
+        except OSError:
+            pass                              # not persisted: a restart reads the look-back window again
+
+    def _prune_and_save_processed(self) -> None:
+        cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
+        for k in [k for k, t in self.processed_files.items() if t < cutoff]:
+            del self.processed_files[k]
+        self._save_processed()
 
     # ------------------------------------------------------------------ own-subscription record (crash recovery)
     def _sub_file(self, kind: str = ""):

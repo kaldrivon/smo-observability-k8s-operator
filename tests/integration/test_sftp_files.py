@@ -121,3 +121,21 @@ async def test_wrong_password_is_unauthorized(sftp_server, runtime_factory, tmp_
     rt._fail("sftp-pm-files", e.value)
     assert rt.failures["sftp-pm-files"][0] == "unauthorized"
     await rt.client.aclose()
+
+
+async def test_files_read_before_a_restart_are_not_read_again(sftp_server, runtime_factory, tmp_path):
+    """A restart (a configuration change restarts the service) must not read the look-back window again."""
+    xml = (FIX / "pm_measTypes_list.xml").read_bytes()
+    (sftp_server["root"] / "A20261217.1000-1015_du1.xml").write_bytes(xml)
+    state = tmp_path / "state"
+    rt = runtime_factory(pm_files={"sftp": _cfg(sftp_server)}, state_dir=str(state))
+    assert await rt.sync_sftp_files() == 1
+    await rt.client.aclose()
+    (sftp_server["root"] / "A20261217.1015-1030_du1.xml").write_bytes(xml)
+    rt2 = runtime_factory(pm_files={"sftp": _cfg(sftp_server)}, state_dir=str(state))   # the restarted process
+    assert await rt2.sync_sftp_files() == 1                        # only the new file
+    (state / "processed-files-lab.json").write_text("not json")    # damaged: reads again, does not fail
+    rt3 = runtime_factory(pm_files={"sftp": _cfg(sftp_server)}, state_dir=str(state))
+    assert await rt3.sync_sftp_files() == 2
+    await rt2.client.aclose()
+    await rt3.client.aclose()

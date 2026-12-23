@@ -9,6 +9,9 @@ Rules (delivery is at-least-once from the producer, so everything here is idempo
   * A full list (GET /alarms) is the truth for "what is active now". Alarms the store holds but the list lacks were
     cleared while we were not listening: they are cleared with reason `reconciled`. Alarms the list has but the
     store lacks are added with reason `reconciled`.
+  * A polled store (no notifications: the TS 28.111 alarm list, R1 alarm records, or no subscription) learns every
+    change from the list, so those changes have reason `polled`, not `reconciled` (they are not corrections). A
+    clear takes the producer's alarmClearedTime when the list still carries the cleared record, else the read time.
   * The store never changes anything at the producer.
 """
 from __future__ import annotations
@@ -26,8 +29,9 @@ class AlarmStore:
     DEDUP_MAX = 20000
     TOMBSTONE_MAX = 20000
 
-    def __init__(self, source: str, listener: Optional[Listener] = None, clock=None):
+    def __init__(self, source: str, listener: Optional[Listener] = None, clock=None, polled: bool = False):
         self.source = source
+        self.polled = polled
         self.active: dict[str, Alarm] = {}
         self._seen: "OrderedDict[tuple, None]" = OrderedDict()
         self._cleared: "OrderedDict[str, datetime]" = OrderedDict()   # alarmId -> clear time (tombstones)
@@ -61,13 +65,16 @@ class AlarmStore:
     # ----------------------------------------------------------------- full list
     def reconcile(self, alarms: Iterable[Alarm]) -> dict:
         now = self._clock()
-        reason = "initial_sync" if self.last_sync is None else "reconciled"
+        reason = "initial_sync" if self.last_sync is None else ("polled" if self.polled else "reconciled")
+        alarms = list(alarms)
         current = {a.alarm_id: a for a in alarms if a.active}
+        cleared_in_list = {a.alarm_id: a for a in alarms if not a.active and a.cleared}
         out = {"new": 0, "changed": 0, "cleared": 0}
         for aid in list(self.active):
             if aid not in current:
                 old = self.active.pop(aid)
-                old.severity, old.cleared = "CLEARED", old.cleared or now
+                listed = cleared_in_list.get(aid)
+                old.severity, old.cleared = "CLEARED", old.cleared or (listed.cleared if listed else None) or now
                 self._tombstone(aid, old.cleared, "reconciled")
                 out["cleared"] += 1
                 self._fire("cleared", old, reason)

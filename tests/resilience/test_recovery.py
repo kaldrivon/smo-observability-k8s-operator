@@ -6,18 +6,36 @@ import httpx
 from smo_observability.coordination.lease import LeaseElector
 from smo_observability.runtime import Runtime
 from conftest import Capture, make_settings
+from tests.integration.test_runtime_mock_producer import samples
 
 DU = "ManagedElement=DU-1"
 
 
 async def test_missed_clear_recovered_by_reconcile(producer, runtime_factory):
     aid = producer.raise_alarm(DU)
-    rt = runtime_factory()
+    rt = runtime_factory(fault={"subscribe": True, "callback_base_url": "https://connector.test"})
     await rt.sync_alarms()
     producer.clear_alarm(aid)              # the clear notification never arrives
     await rt.sync_alarms()
     assert rt.alarms.active == {}
     assert rt.sink.events("alarm.cleared")[0]["reason"] == "reconciled"
+    assert samples(rt, "smo_alarm_reconcile_corrections_total")      # a correction: notifications were expected
+    await rt.client.aclose()
+
+
+async def test_polled_source_changes_are_not_corrections_and_give_time_to_clear(producer, runtime_factory):
+    """Without notifications every change comes from the list read: reason polled, counted for time to clear."""
+    aid = producer.raise_alarm(DU)
+    rt = runtime_factory()                 # no subscription: polled
+    await rt.sync_alarms()
+    producer.raise_alarm(DU, "MAJOR")
+    producer.clear_alarm(aid)
+    await rt.sync_alarms()
+    assert rt.sink.events("alarm.cleared")[0]["reason"] == "polled"
+    assert rt.sink.events("alarm.new")[-1]["reason"] == "polled"
+    assert not [v for _, v in samples(rt, "smo_alarm_reconcile_corrections_total") if v]
+    ttc = [v for l, v in samples(rt, "smo_alarm_time_to_clear_seconds_count")]
+    assert ttc and ttc[0] == 1
     await rt.client.aclose()
 
 

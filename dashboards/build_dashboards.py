@@ -254,26 +254,31 @@ def fault() -> D:
 
 # ---------------------------------------------------------------------------------------------- 03 alarm analysis
 def alarm_analysis() -> D:
-    d = D("03", "Alarm statistics computed by the connector from alarm lifecycle times the producer gave. Mean "
-          "time to clear / acknowledge use only alarms whose raise and clear (or acknowledge) times are known. "
-          "Reconciliation corrections show alarms changed while the connector was not notified.",
+    d = D("03", "Alarm statistics computed by the connector. Time to clear / acknowledge use alarms whose raise "
+          "time the producer gave; the clear time is the producer's, or, for a polled source (alarm list, no "
+          "subscription), the read that found the alarm gone (at most one poll interval late). Reconciliation "
+          "corrections show alarms changed while notifications were expected but not received.",
           DS_VARS + [SOURCE])
     d.panel("stat", "Mean time to clear (24 h)", [q('sum(increase(smo_alarm_time_to_clear_seconds_sum{source=~"$source"}[24h])) / '
                                                      'sum(increase(smo_alarm_time_to_clear_seconds_count{source=~"$source"}[24h]))')],
-            w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
+            w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}},
+            field_extra={"noValue": "no clears in 24 h"})
     d.panel("stat", "Mean time to acknowledge (24 h)", [q('sum(increase(smo_alarm_time_to_acknowledge_seconds_sum{source=~"$source"}[24h])) / '
                                                            'sum(increase(smo_alarm_time_to_acknowledge_seconds_count{source=~"$source"}[24h]))')],
-            w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
+            w=6, h=5, unit="s", options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}},
+            field_extra={"noValue": "no acknowledgements in 24 h"},
+            description="Alarms acknowledged at the management system (the connector never acknowledges).")
     d.panel("stat", "New alarms (1 h)", [q('round(sum(increase(smo_alarm_events_total{source=~"$source",event="new",reason!="initial_sync"}[1h])))')],
             w=6, h=5, thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 50}, {"color": "red", "value": 200}],
             description="Storm indicator. 50 / 200 per hour are example thresholds.", options={"colorMode": "background"})
     d.panel("stat", "Reconciliation corrections (24 h)", [q('round(sum(increase(smo_alarm_reconcile_corrections_total{source=~"$source"}[24h])))')],
-            w=6, h=5, description="Differences between the notified state and the alarm list. Non-zero with "
-            "subscriptions on means notifications were missed or late.")
+            w=6, h=5, description="Differences between the notified state and the alarm list, counted only while "
+            "notifications are received (a polled source has none). Non-zero means notifications were missed or late.")
     d.panel("timeseries", "Time to clear: p50 / p90", [
-        q('histogram_quantile(0.5, sum by (le) (rate(smo_alarm_time_to_clear_seconds_bucket{source=~"$source"}[$__rate_interval])))', "p50"),
-        q('histogram_quantile(0.9, sum by (le) (rate(smo_alarm_time_to_clear_seconds_bucket{source=~"$source"}[$__rate_interval])))', "p90")],
-            w=12, h=8, unit="s")
+        q('histogram_quantile(0.5, sum by (le) (rate(smo_alarm_time_to_clear_seconds_bucket{source=~"$source"}[1h])))', "p50"),
+        q('histogram_quantile(0.9, sum by (le) (rate(smo_alarm_time_to_clear_seconds_bucket{source=~"$source"}[1h])))', "p90")],
+            w=12, h=8, unit="s", description="Over the last hour at each point (clears are few, so a short window "
+            "is mostly empty).")
     d.panel("timeseries", "New and cleared alarms per hour", [
         q('sum(increase(smo_alarm_events_total{source=~"$source",event="new",reason!="initial_sync"}[1h]))', "new"),
         q('sum(increase(smo_alarm_events_total{source=~"$source",event="cleared",reason!="initial_sync"}[1h]))', "cleared")],

@@ -19,6 +19,11 @@
   connector chose when it started, not `auto`.
 - Right after a start or restart the unit shows waiting `connector discovering the management system's interfaces`
   instead of active `0 interface(s) available`.
+- A polled alarm source (the TS 28.111 alarm list, R1 alarm records, or no subscription of the connector's own) reports
+  its changes with reason `polled`: they count for time to clear and no longer as reconciliation corrections, which
+  now mean missed notifications only. Dashboard 03 time to clear works for polled sources; empty tiles say why.
+- Measurement files already read are remembered in the state directory, so a restart (a configuration change
+  restarts the connector) does not read the look-back window again.
 - Dashboard 04 is now called Performance: it shows the measurements of any network function, not only the radio
   network. Its link (uid `kdv-smo-04`) is unchanged.
 - New metric `smo_r1_items_total`, also listed by `show-collection-statistics`; dashboard 20 lists the new

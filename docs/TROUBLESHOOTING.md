@@ -34,7 +34,8 @@ Threshold is an example; tune it.
 - SFTP (`sftp-pm-files`): `host_key_mismatch` → the server presents another host key than
   `pm_files.sftp.host_key_sha256` (compare it with `ssh-keyscan <host> | ssh-keygen -lf -`, then update the option);
   `unauthorized` → user name, password or key refused; no files → check `directory`, `patterns` and that the files
-  are newer than `pm_files.lookback_s`. Files are read once each (name, time, size) and never removed.
+  are newer than `pm_files.lookback_s`. Files are read once each (name, time, size) and never removed. Files read are remembered in the
+  state directory, so a restart does not read them again (a new pod does: the state directory is in the container).
 
 ## R1 data
 - `smo_r1_items_total{kind="unrecognized"}` grows (Loki `r1.items_unrecognized`): the DME type's items are not

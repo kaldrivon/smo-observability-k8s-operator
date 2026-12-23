@@ -1,7 +1,7 @@
 {
   "uid": "kdv-smo-03",
   "title": "Kaldrivon SMO Observability / 03 Alarm Analysis and Trends",
-  "description": "Alarm statistics computed by the connector from alarm lifecycle times the producer gave. Mean time to clear / acknowledge use only alarms whose raise and clear (or acknowledge) times are known. Reconciliation corrections show alarms changed while the connector was not notified.",
+  "description": "Alarm statistics computed by the connector. Time to clear / acknowledge use alarms whose raise time the producer gave; the clear time is the producer's, or, for a polled source (alarm list, no subscription), the read that found the alarm gone (at most one poll interval late). Reconciliation corrections show alarms changed while notifications were expected but not received.",
   "tags": [
     "kaldrivon",
     "smo-observability",
@@ -106,7 +106,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "noValue": "No data",
+          "noValue": "no clears in 24 h",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -138,7 +138,7 @@
     {
       "type": "stat",
       "title": "Mean time to acknowledge (24 h)",
-      "description": "",
+      "description": "Alarms acknowledged at the management system (the connector never acknowledges).",
       "id": 3,
       "datasource": {
         "type": "prometheus",
@@ -167,7 +167,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "noValue": "No data",
+          "noValue": "no acknowledgements in 24 h",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -262,7 +262,7 @@
     {
       "type": "stat",
       "title": "Reconciliation corrections (24 h)",
-      "description": "Differences between the notified state and the alarm list. Non-zero with subscriptions on means notifications were missed or late.",
+      "description": "Differences between the notified state and the alarm list, counted only while notifications are received (a polled source has none). Non-zero means notifications were missed or late.",
       "id": 5,
       "datasource": {
         "type": "prometheus",
@@ -315,7 +315,7 @@
     {
       "type": "timeseries",
       "title": "Time to clear: p50 / p90",
-      "description": "",
+      "description": "Over the last hour at each point (clears are few, so a short window is mostly empty).",
       "id": 6,
       "datasource": {
         "type": "prometheus",
@@ -329,7 +329,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(smo_alarm_time_to_clear_seconds_bucket{source=~\"$source\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(smo_alarm_time_to_clear_seconds_bucket{source=~\"$source\"}[1h])))",
           "legendFormat": "p50",
           "range": true,
           "datasource": {
@@ -339,7 +339,7 @@
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.9, sum by (le) (rate(smo_alarm_time_to_clear_seconds_bucket{source=~\"$source\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.9, sum by (le) (rate(smo_alarm_time_to_clear_seconds_bucket{source=~\"$source\"}[1h])))",
           "legendFormat": "p90",
           "range": true,
           "datasource": {
