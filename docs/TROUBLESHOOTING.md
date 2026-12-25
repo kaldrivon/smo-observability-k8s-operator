@@ -141,6 +141,35 @@ checking Prometheus capacity.
 | `fault-subscribe needs TLS …` | integrate with a `tls-certificates` provider |
 | `waiting for the connector container` | image pulling or Pebble not up: `kubectl describe pod` |
 
+## Notifications refused, VES not starting
+- Notifications stopped after setting `callback-allowed-sources`; Loki shows `callback.sender_refused` with the
+  sender's address. The management system now sends from another address: `show-enabled-interfaces` lists the
+  addresses seen (`callback-senders-seen`); set the option again. Behind a NodePort, all senders appearing as one node
+  address means the Service lacks `externalTrafficPolicy: Local` (the lab installer sets it).
+- Blocked `ves-enabled needs ves-user`: VES now requires HTTP Basic credentials (`ves-user`, key `ves-password` in
+  the secret). Only for a closed lab: `ves-allow-unauthenticated=true`.
+- Callbacks configured with `http://`: refused at start (`fault.callback_base_url must be https`).
+
+## Hardening
+Port 8080 (`/metrics`, `/capabilities`) needs no login inside the cluster: alarm details and the management system's
+addresses are visible to any pod. Allow it only from the COS namespace (Canonical Kubernetes enforces this with its
+default network plugin; replace the model and application names):
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: smo-observability, namespace: smo}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: smo-observability-k8s}}
+  policyTypes: [Ingress]
+  ingress:
+  - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cos}}}]
+    ports: [{port: 8080, protocol: TCP}]
+  - ports: [{port: 8443, protocol: TCP}, {port: 1162, protocol: UDP}]   # callbacks and SNMP, from anywhere
+```
+
+After applying it, check that dashboard 01 still updates (Prometheus reaches the connector).
+
 ## Log panels empty (alarm log, most frequent problems)
 The Prometheus panels have data but every Loki panel says "No data": the connector's log lines do not reach Loki.
 Look at Pebble's own messages in the container log:

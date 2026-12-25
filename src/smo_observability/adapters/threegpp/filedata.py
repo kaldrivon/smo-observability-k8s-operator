@@ -107,16 +107,18 @@ class FileDataReporting:
         size = info.get("fileSize")
         if isinstance(size, int) and size > self.s.pm_files.max_file_bytes:
             raise ValueError(f"file larger than pm_files.max_file_bytes ({size} bytes)")
-        r = await self.c.get(url, headers={"Accept": "application/xml, */*"})
+        try:                                       # stops reading at the limit: a huge answer cannot fill memory
+            r, content = await self.c.get_bounded(url, self.s.pm_files.max_file_bytes,
+                                                  headers={"Accept": "application/xml, */*"})
+        except ValueError:
+            raise ValueError("file larger than pm_files.max_file_bytes") from None
         r.raise_for_status()
-        if len(r.content) > self.s.pm_files.max_file_bytes:
-            raise ValueError("file larger than pm_files.max_file_bytes")
         if (info.get("fileCompression") or "No").lower() not in ("no", "none", ""):
             import gzip
             import io
-            with gzip.GzipFile(fileobj=io.BytesIO(r.content)) as g:      # bounded: no decompression bomb
+            with gzip.GzipFile(fileobj=io.BytesIO(content)) as g:      # bounded: no decompression bomb
                 data = g.read(self.s.pm_files.max_file_bytes + 1)
             if len(data) > self.s.pm_files.max_file_bytes:
                 raise ValueError("decompressed file larger than pm_files.max_file_bytes")
             return data
-        return r.content
+        return content

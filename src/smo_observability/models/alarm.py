@@ -53,6 +53,11 @@ def display_name(nf: str) -> str:
     return nf
 
 
+SHORTENED = " [shortened]"
+TEXT_LIMITS = {"object_instance": 2048, "alarm_type": 256, "probable_cause": 256, "specific_problem": 4096,
+               "additional_text": 4096, "ack_state": 64}
+
+
 @dataclass
 class Alarm:
     source: str
@@ -69,6 +74,14 @@ class Alarm:
     ack_state: str = "UNACKNOWLEDGED"
     ack_time: Optional[datetime] = None
     origin: str = "poll"                  # poll | notification
+
+    def __post_init__(self) -> None:
+        # A sender cannot make one alarm arbitrarily large: long texts are shortened (and say so). The alarm ID is
+        # never shortened, as that could merge two alarms; the request size limit bounds it.
+        for name, limit in TEXT_LIMITS.items():
+            v = getattr(self, name)
+            if isinstance(v, str) and len(v) > limit:
+                setattr(self, name, v[: limit - len(SHORTENED)] + SHORTENED)
     extra: dict = field(default_factory=dict)
 
     @property

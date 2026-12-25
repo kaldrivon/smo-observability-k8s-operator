@@ -11,6 +11,8 @@
   POST /eventListener/v7                        VES event   (when ves.enabled)
   POST /eventListener/v7/eventBatch             VES batch   (when ves.enabled)
 
+Callbacks, streams and VES are refused (403) from senders outside server.callback_allowed_sources when it is set.
+
 The fault callback carries a random secret in its path, because TS 28.532 has no member for consumer credentials;
 it is generated per process and only the leader's subscription uses it. A standby answers 503 so the producer's
 retry can reach the leader.
@@ -20,6 +22,7 @@ from __future__ import annotations
 import base64
 import dataclasses
 import hmac
+import ipaddress
 import json
 from typing import TYPE_CHECKING
 
@@ -48,6 +51,27 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
     ves_pw = None
     if s.ves.basic_auth_password_file:
         ves_pw = s.ves.basic_auth_password_file.read_text(encoding="utf-8").strip()
+
+    nets = [ipaddress.ip_network(n, strict=False) for n in s.server.callback_allowed_sources]
+
+    def sender_ok(host: str | None) -> bool:
+        """server.callback_allowed_sources, when set; records the addresses seen (a short list, for setting it)."""
+        host = host or "?"
+        seen = rt.callback_sources
+        if host in seen or len(seen) < 20:
+            seen[host] = seen.get(host, 0) + 1
+        if not nets:
+            return True
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        return any(ip in n for n in nets)
+
+    def refuse(interface: str, host: str | None) -> Response:
+        rt.m.notifications.labels(src, interface, "rejected").inc()
+        rt.note_refused_sender(host or "?")
+        return PlainTextResponse("forbidden", 403)
 
     async def body_json(req: Request):
         raw = b""
@@ -82,9 +106,12 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
         extra = {"r1_dme_types": sorted(rt.r1.types)} if rt.r1 else {}
         # the alarm interface in use: with fault.interface auto, the one chosen at start
         alarm_if = rt.fault_if if rt.fault is not None else None
-        return JSONResponse({"source": src, "leader": rt.leader, "alarm_interface": alarm_if, "interfaces": out, **extra})
+        return JSONResponse({"source": src, "leader": rt.leader, "alarm_interface": alarm_if, "interfaces": out,
+                             "callback_sources": dict(rt.callback_sources), **extra})
 
     async def fault_notification(req: Request):
+        if not sender_ok(req.client.host if req.client else None):
+            return refuse(FAULT_IF, req.client.host if req.client else None)
         if not hmac.compare_digest(req.path_params["secret"], rt.callback_secret):
             rt.m.notifications.labels(src, FAULT_IF, "rejected").inc()
             return PlainTextResponse("not found", 404)
@@ -122,6 +149,8 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
         return Response(status_code=204)
 
     async def files_notification(req: Request):
+        if not sender_ok(req.client.host if req.client else None):
+            return refuse(FileDataReporting.INTERFACE, req.client.host if req.client else None)
         if not hmac.compare_digest(req.path_params["secret"], rt.files_secret):
             rt.m.notifications.labels(src, FileDataReporting.INTERFACE, "rejected").inc()
             return PlainTextResponse("not found", 404)
@@ -145,6 +174,8 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
 
     async def stream_connect(req: Request):
         """TS 28.532 12.5.1.1.2: the producer asks to open a streaming connection."""
+        if not sender_ok(req.client.host if req.client else None):
+            return refuse(stream_mns.INTERFACE, req.client.host if req.client else None)
         if not stream_secret_ok(req.path_params["secret"]):
             rt.m.notifications.labels(src, stream_mns.INTERFACE, "rejected").inc()
             return PlainTextResponse("not found", 404)
@@ -177,6 +208,10 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
 
     async def stream_ws(ws: WebSocket):
         """The producer upgrades GET .../connections/{id} and sends one PDSUs message per binary frame."""
+        if not sender_ok(ws.client.host if ws.client else None):
+            rt.note_refused_sender(ws.client.host if ws.client else "?")
+            await ws.close(code=1008)
+            return
         if not stream_secret_ok(ws.path_params["secret"]):
             await ws.close(code=1008)
             return
@@ -247,6 +282,8 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
         return hmac.compare_digest(user, s.ves.basic_auth_user) and hmac.compare_digest(pw, ves_pw or "")
 
     async def ves_event(req: Request):
+        if not sender_ok(req.client.host if req.client else None):
+            return refuse(ves.INTERFACE, req.client.host if req.client else None)
         if not ves_authorized(req):
             rt.m.notifications.labels(src, ves.INTERFACE, "rejected").inc()
             return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="ves"'})

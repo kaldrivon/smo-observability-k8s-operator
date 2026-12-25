@@ -192,6 +192,14 @@ config:
       type: string
       default: ""
       description: How the producer reaches the connector's HTTPS port, e.g. https://smo-observability.example:30443
+    callback-allowed-sources:
+      type: string
+      default: ""
+      description: |
+        Comma-separated addresses or networks (CIDR) that may send notifications, PM streams and VES events to the
+        HTTPS port, for example the management system's address. Empty: any sender that knows the callback secret
+        (or the VES credentials). The Kubernetes Service in front of the port must keep the sender's address
+        (externalTrafficPolicy: Local for a NodePort). show-enabled-interfaces lists the addresses seen.
     inventory-interval:
       type: int
       default: 300
@@ -211,7 +219,13 @@ config:
     pm-allowed-file-hosts:
       type: string
       default: ""
-      description: Comma-separated extra hosts that fileLocation may name (the producer's certificate must cover them; the token is sent there).
+      description: Comma-separated extra hosts that fileLocation may name (the producer's certificate must cover them; the token is sent there only with pm-send-token-to-file-hosts).
+    pm-send-token-to-file-hosts:
+      type: boolean
+      default: false
+      description: |
+        Also send the management system's token when fetching files from the hosts in pm-allowed-file-hosts. Off:
+        those hosts get no credentials (the token only ever goes to the management system's own addresses).
     pm-rewrite-file-hosts:
       type: string
       default: ""
@@ -335,6 +349,12 @@ config:
       type: string
       default: ""
       description: HTTP Basic user expected from the VES sender (password in the credentials secret, key ves-password).
+    ves-allow-unauthenticated:
+      type: boolean
+      default: false
+      description: |
+        Accept VES events without HTTP Basic credentials. Anyone who reaches the HTTPS port could then inject
+        alarms and measurements, so this is only for a closed lab. Without it, ves-enabled needs ves-user.
     intent-report-dns:
       type: string
       default: ""
@@ -396,7 +416,15 @@ actions:
     description: Show the connector's own subscription state.
     additionalProperties: false
   show-stream-target:
-    description: Show the streamTarget for a PerfMetricJob that streams PM to this connector (pm-streaming must be on).
+    description: |
+      Show the streamTarget for a PerfMetricJob that streams PM to this connector (pm-streaming must be on). It is
+      the stream's only credential: Juju keeps action results, so whoever can read this model's actions can see it.
+    additionalProperties: false
+  rotate-stream-target:
+    description: |
+      Replace the stream target with a new random one; the old one stops working at once. Then change
+      reportingCtrl.streamTarget of the PerfMetricJob on the management system to the value shown. Use it when the
+      old target may be known to someone else (anyone who can read the management system's PerfMetricJobs sees it).
     additionalProperties: false
   reconcile-alarms:
     description: Ask the connector to re-read the full alarm list now (read-only toward the producer).

@@ -2,7 +2,8 @@
 
 The guard is the code-level form of the project rule "read-only toward managed network resources": every request
 other than GET is refused unless its path matches one of the subscription-lifecycle patterns the caller registered
-(the connector's own subscriptions). PATCH and PUT are never allowed.
+(the connector's own subscriptions), on one of the management system's own addresses. PATCH and PUT are never
+allowed. The token goes only to those addresses (plus the extra file hosts when the settings allow it).
 """
 from __future__ import annotations
 
@@ -33,6 +34,22 @@ def is_tls_error(e: BaseException) -> bool:
     return False
 
 
+def _hostport(url) -> Optional[tuple[str, int]]:
+    try:
+        u = httpx.URL(str(url))
+    except Exception:  # noqa: BLE001
+        return None
+    if not u.host:
+        return None
+    return u.host.lower(), u.port or (443 if u.scheme == "https" else 80)
+
+
+def management_addresses(src: SourceConfig, *extra_urls) -> set[tuple[str, int]]:
+    """(host, port) of every configured address of the management system."""
+    urls = [src.url, src.mns_root, src.tmf639_base, src.tmf642_base, *extra_urls]
+    return {hp for hp in (_hostport(u) for u in urls if u) if hp}
+
+
 def ssl_context(src: SourceConfig) -> ssl.SSLContext:
     ctx = ssl.create_default_context(cafile=str(src.ca_file) if src.ca_file else None)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -52,8 +69,12 @@ class GuardedClient:
 
     def __init__(self, src: SourceConfig, allow_writes: Iterable[tuple[str, str]] = (),
                  transport: Optional[httpx.AsyncBaseTransport] = None,
-                 token_transport: Optional[httpx.AsyncBaseTransport] = None):
+                 token_transport: Optional[httpx.AsyncBaseTransport] = None,
+                 addresses: Optional[set[tuple[str, int]]] = None, token_extra_hosts: Iterable[str] = ()):
         self.src = src
+        # where the token and the subscription writes may go: the management system's own addresses
+        self.addresses = addresses if addresses is not None else management_addresses(src)
+        self.token_extra_hosts = {h.lower() for h in token_extra_hosts}
         self._allow = [(m.upper(), re.compile(p)) for m, p in allow_writes]
         ctx = None if transport is not None else ssl_context(src)
         kw = {"transport": transport} if transport is not None else {"verify": ctx}
@@ -63,13 +84,21 @@ class GuardedClient:
                                     headers={"User-Agent": f"kaldrivon-smo-observability/{__version__}",
                                              "Accept": "application/json"}, **kw)
 
-    async def _headers(self) -> dict:
+    def _ours(self, url: str) -> bool:
+        return _hostport(url) in self.addresses
+
+    async def _headers(self, url: str) -> dict:
+        hp = _hostport(url)
+        if not (hp in self.addresses or (hp and hp[0] in self.token_extra_hosts)):
+            return {}                                    # no credentials for any other host
         tok = await self.oauth.token() if self.oauth else self.src.token()
         return {"Authorization": f"Bearer {tok}"} if tok else {}
 
     def _check(self, method: str, url: str) -> None:
         if method == "GET":
             return
+        if not self._ours(url):
+            raise WriteRefused(f"{method} to {httpx.URL(url).host} refused: not the management system's address")
         path = httpx.URL(url).path
         if method in ("PATCH", "PUT"):
             raise WriteRefused(f"{method} is never sent by this connector")
@@ -80,11 +109,33 @@ class GuardedClient:
         method = method.upper()
         self._check(method, url)
         extra = kw.pop("headers", {})
-        r = await self._c.request(method, url, headers={**(await self._headers()), **extra}, **kw)
+        r = await self._c.request(method, url, headers={**(await self._headers(url)), **extra}, **kw)
         if r.status_code == 401 and self.oauth:          # token revoked or expired early: one fresh token, one retry
             self.oauth.invalidate()
-            r = await self._c.request(method, url, headers={**(await self._headers()), **extra}, **kw)
+            r = await self._c.request(method, url, headers={**(await self._headers(url)), **extra}, **kw)
         return r
+
+    async def get_bounded(self, url: str, limit: int, **kw) -> tuple[httpx.Response, bytes]:
+        """GET that stops reading after `limit` bytes of body (after any content encoding is undone): a large or
+        endless answer cannot fill the memory. Raises ValueError when the body is larger."""
+        extra = kw.pop("headers", {})
+        for attempt in (1, 2):
+            req = self._c.build_request("GET", url, headers={**(await self._headers(url)), **extra}, **kw)
+            r = await self._c.send(req, stream=True)
+            try:
+                if r.status_code == 401 and self.oauth and attempt == 1:
+                    self.oauth.invalidate()
+                    continue
+                buf = bytearray()
+                if r.status_code < 400:
+                    async for chunk in r.aiter_bytes():
+                        buf += chunk
+                        if len(buf) > limit:
+                            raise ValueError(f"answer larger than {limit} bytes")
+                return r, bytes(buf)
+            finally:
+                await r.aclose()
+        raise RuntimeError("unreachable")
 
     async def get(self, url: str, **kw) -> httpx.Response:
         return await self.request("GET", url, **kw)

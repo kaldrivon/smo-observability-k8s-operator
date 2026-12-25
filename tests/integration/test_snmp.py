@@ -215,6 +215,8 @@ async def test_active_snmp_alarms_survive_a_restart(runtime_factory, snmp_files)
     rt = runtime_factory(snmp=cfg, state_dir=str(state))
     rt.on_snmp("192.0.2.1", rfc3877(ACTIVE))
     assert len(rt.snmp_alarms.active) == 1
+    rt.writer.flush()                       # written in the background; a kill right after a trap can lose only it
+    assert (state / "snmp-alarms-lab.journal").read_text().count("\n") == 1      # the change, not a full rewrite
     await rt.client.aclose()
     rt2 = runtime_factory(snmp=cfg, state_dir=str(state))
     assert len(rt2.snmp_alarms.active) == 1
@@ -339,3 +341,50 @@ async def test_nf_name_found_for_an_alarm_dn_that_stops_at_mecontext(runtime_fac
     names = {l["alarm_id"]: l["nf_name"] for l, _ in samples(rt, "smo_alarm_active_raised_timestamp_seconds")}
     assert names["3"] == "DEMO-O-DU"
     await rt.client.aclose()
+
+
+async def test_a_trap_costs_the_same_with_many_alarms_held(runtime_factory, snmp_files):
+    """No alarm is dropped, and a trap's cost does not grow with the alarms held: one journal line, written in the
+    background, with a snapshot now and then."""
+    import time as _t
+    from smo_observability import runtime as rtmod
+    state = snmp_files / "state"
+    cfg = {"enabled": True, "port": free_port(), "host": "127.0.0.1",
+           "v2c_community_file": str(snmp_files / "community")}
+    rt = runtime_factory(snmp=cfg, state_dir=str(state))
+    from smo_observability.models.alarm import from_alarm_record
+    rt.snmp_alarms.reconcile([from_alarm_record(rt.snmp_alarms.source, f"snmp-{i}", {
+        "perceivedSeverity": "MAJOR", "objectInstance": f"ManagedElement=E{i}", "specificProblem": "x" * 200})
+        for i in range(20000)])
+    rt._snmp_snapshot_at = _t.time()                       # no snapshot due during the timing
+    t0 = _t.perf_counter()
+    for _ in range(50):
+        rt.on_snmp("192.0.2.1", rfc3877(ACTIVE))
+    per_trap = (_t.perf_counter() - t0) / 50
+    assert per_trap < 0.01, per_trap                        # the old full rewrite took seconds at this size
+    assert len(rt.snmp_alarms.active) == 20001              # nothing dropped
+    rt._snapshot_snmp_alarms()
+    rt.writer.flush()
+    assert (state / "snmp-alarms-lab.journal").read_text() == ""
+    rt2 = runtime_factory(snmp=cfg, state_dir=str(state))
+    assert len(rt2.snmp_alarms.active) == 20001
+    await rt.client.aclose()
+    await rt2.client.aclose()
+
+
+async def test_journal_after_the_snapshot_is_replayed(runtime_factory, snmp_files):
+    """A crash between snapshots: the snapshot plus the journal lines after it restore the active set."""
+    state = snmp_files / "state"
+    cfg = {"enabled": True, "port": free_port(), "host": "127.0.0.1",
+           "v2c_community_file": str(snmp_files / "community")}
+    rt = runtime_factory(snmp=cfg, state_dir=str(state))
+    rt.on_snmp("192.0.2.1", rfc3877(ACTIVE))
+    rt._snapshot_snmp_alarms()
+    rt.on_snmp("192.0.2.1", rfc3877(CLEAR))                 # after the snapshot: only in the journal
+    rt.writer.flush()
+    with (state / "snmp-alarms-lab.journal").open("a") as f:
+        f.write('{"op": "raise", "id": "half')               # a line cut short by the crash
+    rt2 = runtime_factory(snmp=cfg, state_dir=str(state))
+    assert not rt2.snmp_alarms.active                       # the clear in the journal counted
+    await rt.client.aclose()
+    await rt2.client.aclose()

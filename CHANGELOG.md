@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.3 — unreleased (on edge for testing)
+
+Security hardening after a red-team review (each attack has a test):
+- **VES requires HTTP Basic credentials**; `ves.allow_unauthenticated` / `ves-allow-unauthenticated` for a closed
+  lab only. The charm blocks VES without `ves-user`, and `ves-user` without `ves-password` in the secret.
+- **Sender allowlist** `server.callback_allowed_sources` / `callback-allowed-sources` on notifications, streams and VES
+  (403 and a `callback.sender_refused` event otherwise); the addresses seen are reported
+  (`/capabilities` `callback_sources`, `show-enabled-interfaces` `callback-senders-seen`). The lab installer's
+  NodePort keeps the sender's address (`externalTrafficPolicy: Local`) and suggests the command.
+- **`rotate-stream-target`** action: a new stream secret, the old one refused at once.
+- **`fault.callback_base_url` must be https** (the charm already required it).
+- **Token scope:** the token goes only to the management system's configured addresses;
+  `pm_files.send_token_to_file_hosts` / `pm-send-token-to-file-hosts` for extra file hosts. Writes to any other
+  address are refused.
+- **Bounded downloads:** file data is read up to `max_file_bytes` (after content decoding) and no further.
+- **No alarm cap, no stall:** state files are written by a background thread; SNMP alarms as a journal plus periodic
+  snapshots (a trap's cost no longer grows with the alarms held); the same-fault check uses an index kept on every
+  change (it scanned all alarms per change); alarm texts are shortened to 4 KB. Dashboard 02: alarm changes per
+  minute per interface and an alarm-storm indicator. The unit's status warns while SNMPv2c is on.
+- **Installer:** tokens via header files, never on a command line; temporary token files removed on any exit; the
+  COS module pinned by commit; a suggestion to change the Grafana admin password.
+
 ## 0.2.2 — 2026-12-23 (Charmhub revision 30, image resource revision 27)
 
 - **Installer: COS volumes that fit the lab VM.** 0.2.1 asked for 15 GB (Prometheus), 10 GB (Loki) and 2 GB

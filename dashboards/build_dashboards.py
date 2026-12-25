@@ -270,6 +270,18 @@ def fault() -> D:
                                s: {"text": s, "color": c} for s, c in SEV}}]}]}],
             options={"sortBy": [{"displayName": "Raised", "desc": True}], "footer": {"show": True,
                      "reducer": ["count"], "fields": ["Severity"], "countRows": True}})
+    d.row("Alarm intake")
+    d.panel("stat", "Interfaces in an alarm storm",
+            [inst('count((sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[5m])) * 60) > 5 * (sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[6h] offset 5m)) * 60) and (sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[5m])) * 60) > 10) or vector(0)')],
+            w=6, h=7, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
+            description="Interfaces whose alarm changes (raises, changes, clears) in the last 5 minutes run at more "
+            "than 5 times their usual rate (the 6 hours before) and above 10 per minute. A storm in the network, or "
+            "someone flooding an interface: every alarm is still kept. Compare the chart next to it, and the "
+            "management system's own alarm list.")
+    d.panel("timeseries", "Alarm changes per minute, by interface", [q('sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[5m])) * 60', "{{source}}")],
+            w=18, h=7, description="Raises, changes, acknowledgements and clears per minute through each interface "
+            "(smo: the management system's alarm interface; -r1, -snmp, -ves: those interfaces). A restart's first "
+            "read is left out.")
     d.row("Alarm data checks")
     d.panel("table", "Problems in the management system's alarm data",
             [inst('min_over_time(smo_alarm_data_problems{source=~"($source)(-.*)?"}[3m])')],

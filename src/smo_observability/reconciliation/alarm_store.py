@@ -42,6 +42,56 @@ def fault_key(a: Alarm) -> Optional[tuple]:
     return (a.object_instance, a.alarm_type, a.probable_cause, a.specific_problem)
 
 
+class _ActiveAlarms(dict):
+    """alarmId -> Alarm, with an index of faults kept up to date on every change, so finding one fault under
+    several alarm IDs costs as much as there are such faults, not as much as there are alarms."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.by_fault: dict[tuple, set[str]] = {}
+        self.multi: set[tuple] = set()                  # faults active under more than one alarm ID
+
+    def _unindex(self, aid: str) -> None:
+        old = dict.get(self, aid)
+        k = fault_key(old) if old is not None else None
+        if k is not None and k in self.by_fault:
+            ids = self.by_fault[k]
+            ids.discard(aid)
+            if len(ids) < 2:
+                self.multi.discard(k)
+            if not ids:
+                del self.by_fault[k]
+
+    def __setitem__(self, aid: str, a: Alarm) -> None:
+        self._unindex(aid)
+        super().__setitem__(aid, a)
+        k = fault_key(a)
+        if k is not None:
+            ids = self.by_fault.setdefault(k, set())
+            ids.add(aid)
+            if len(ids) > 1:
+                self.multi.add(k)
+
+    def __delitem__(self, aid: str) -> None:
+        self._unindex(aid)
+        super().__delitem__(aid)
+
+    _MISSING = object()
+
+    def pop(self, aid, default=_MISSING):
+        if aid in self:
+            self._unindex(aid)
+            return super().pop(aid)
+        if default is self._MISSING:
+            raise KeyError(aid)
+        return default
+
+    def clear(self) -> None:
+        super().clear()
+        self.by_fault.clear()
+        self.multi.clear()
+
+
 class AlarmStore:
     DEDUP_MAX = 20000
     TOMBSTONE_MAX = 20000
@@ -49,7 +99,7 @@ class AlarmStore:
     def __init__(self, source: str, listener: Optional[Listener] = None, clock=None, polled: bool = False):
         self.source = source
         self.polled = polled
-        self.active: dict[str, Alarm] = {}
+        self.active: dict[str, Alarm] = _ActiveAlarms()
         self._seen: "OrderedDict[tuple, None]" = OrderedDict()
         self._cleared: "OrderedDict[str, datetime]" = OrderedDict()   # alarmId -> clear time (tombstones)
         self._listener = listener
@@ -83,12 +133,8 @@ class AlarmStore:
     # ----------------------------------------------------------------- full list
     def same_fault_groups(self) -> list[list[str]]:
         """Active alarms of this store that are the same fault under different alarm IDs (sorted IDs per group)."""
-        groups: dict[tuple, list[str]] = {}
-        for a in self.active.values():
-            k = fault_key(a)
-            if k is not None:
-                groups.setdefault(k, []).append(a.alarm_id)
-        return sorted(sorted(g) for g in groups.values() if len(g) > 1)
+        act = self.active
+        return sorted(sorted(act.by_fault[k]) for k in act.multi)
 
     def reconcile(self, alarms: Iterable[Alarm], repeated: Optional[dict[str, int]] = None) -> dict:
         """Apply a full list. `repeated`: alarm IDs listed more than once, when the caller read several answers

@@ -130,10 +130,12 @@ async def test_files_read_before_a_restart_are_not_read_again(sftp_server, runti
     state = tmp_path / "state"
     rt = runtime_factory(pm_files={"sftp": _cfg(sftp_server)}, state_dir=str(state))
     assert await rt.sync_sftp_files() == 1
+    rt.writer.flush()                                              # state files are written in the background
     await rt.client.aclose()
     (sftp_server["root"] / "A20261217.1015-1030_du1.xml").write_bytes(xml)
     rt2 = runtime_factory(pm_files={"sftp": _cfg(sftp_server)}, state_dir=str(state))   # the restarted process
     assert await rt2.sync_sftp_files() == 1                        # only the new file
+    rt2.writer.flush()
     (state / "processed-files-lab.json").write_text("not json")    # damaged: reads again, does not fail
     rt3 = runtime_factory(pm_files={"sftp": _cfg(sftp_server)}, state_dir=str(state))
     assert await rt3.sync_sftp_files() == 2

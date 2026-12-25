@@ -128,8 +128,8 @@ lists all of them with descriptions; [CONFIGURATION](https://github.com/kaldrivo
 - O-RAN R1 data: `r1-dme-types` (and `r1-api-root` when it is not `smo-url`); `show-standards-coverage` lists the
   types the system offers
 - OAuth 2.0 instead of a static token: `oauth2-token-url`, `oauth2-client-id`, `oauth2-scope`, `oauth2-auth-method`; key `client-secret` in the secret
-- Live notifications, files as soon as ready, streams: `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming`
-- VES events: `ves-enabled`, `ves-user`; key `ves-password` in the secret
+- Live notifications, files as soon as ready, streams: `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming`; accept them only from the management system with `callback-allowed-sources`; `rotate-stream-target` replaces the stream address
+- VES events: `ves-enabled`, `ves-user`; key `ves-password` in the secret (VES without credentials only with `ves-allow-unauthenticated`, for a closed lab)
 - Alarms over SNMP (traps and informs from an element manager's FM SNMP northbound interface or a network
   function, any vendor): `snmp-enabled`, `snmp-v3-user` (keys `snmp-auth-key`, `snmp-priv-key`) or `snmp-allow-v2c`
   (key `snmp-community`), `snmp-port` (UDP, default 1162), `snmp-mapping` (YAML describing the sender's MIB; empty

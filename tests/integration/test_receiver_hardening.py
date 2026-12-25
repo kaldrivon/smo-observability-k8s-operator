@@ -1,0 +1,63 @@
+"""Hardening found by a red-team review: each test is an attack that must fail, plus the legitimate use that must
+still work."""
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from smo_observability.configuration.settings import FaultConfig, VesConfig
+from smo_observability.server.app import build
+
+VES_FAULT = {"event": {"commonEventHeader": {
+    "domain": "fault", "eventId": "x1", "eventName": "Fault_x", "priority": "High", "reportingEntityName": "x",
+    "sequence": 1, "sourceName": "gNB-7", "startEpochMicrosec": 1, "lastEpochMicrosec": 1, "version": "4.1",
+    "vesEventListenerVersion": "7.2.1"},
+    "faultFields": {"faultFieldsVersion": "4.0", "alarmCondition": "FAKE", "eventSeverity": "CRITICAL",
+                    "specificProblem": "SYNTHETIC injected", "vfStatus": "Active", "eventSourceType": "x"}}}
+
+
+def test_ves_without_credentials_is_refused_unless_allowed_explicitly():
+    with pytest.raises(ValidationError, match="ves.enabled needs"):
+        VesConfig(enabled=True)
+    assert VesConfig(enabled=True, allow_unauthenticated=True).allow_unauthenticated
+
+
+def test_callback_base_url_must_be_https():
+    with pytest.raises(ValidationError, match="must be https"):
+        FaultConfig(subscribe=True, callback_base_url="http://10.0.0.5:8080")
+    FaultConfig(subscribe=True, callback_base_url="https://10.0.0.5:30443")
+
+
+async def _post(app, path, **kw):
+    # httpx's ASGI transport presents the client as 127.0.0.1
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://c.test") as c:
+        return await c.post(path, **kw)
+
+
+async def test_callbacks_from_outside_the_allowed_sources_are_refused(runtime_factory):
+    rt = runtime_factory(server={"callback_allowed_sources": ["10.0.0.0/8"]},
+                         fault={"subscribe": True, "callback_base_url": "https://c.test"},
+                         ves={"enabled": True, "allow_unauthenticated": True, "accept_fault": True})
+    rt.events.emit = (lambda seen: lambda name, **kw: seen.append((name, kw)))(events := [])
+    app = build(rt)
+    note = {"notificationType": "notifyNewAlarm", "alarmId": "1", "perceivedSeverity": "CRITICAL",
+            "objectInstance": "SubNetwork=A,ManagedElement=E", "eventTime": "2026-12-25T10:00:00Z"}
+    # even with the right secret, a sender outside the list gets nothing in
+    assert (await _post(app, f"/notifications/3gpp/fault/{rt.callback_secret}", json=note)).status_code == 403
+    assert (await _post(app, f"/notifications/3gpp/files/{rt.files_secret}", json={})).status_code == 403
+    assert (await _post(app, "/eventListener/v7", json=VES_FAULT)).status_code == 403
+    assert not rt.alarms.active and not rt.ves_alarms.active
+    assert [kw["sender"] for n, kw in events if n == "callback.sender_refused"] == ["127.0.0.1"]   # once
+    assert rt.callback_sources == {"127.0.0.1": 3}
+    await rt.client.aclose()
+
+
+async def test_callbacks_from_an_allowed_source_still_work(runtime_factory):
+    rt = runtime_factory(server={"callback_allowed_sources": ["127.0.0.1/32"]},
+                         fault={"subscribe": True, "callback_base_url": "https://c.test"})
+    app = build(rt)
+    note = {"notificationType": "notifyNewAlarm", "alarmId": "1", "perceivedSeverity": "CRITICAL",
+            "objectInstance": "SubNetwork=A,ManagedElement=E", "eventTime": "2026-12-25T10:00:00Z"}
+    assert (await _post(app, f"/notifications/3gpp/fault/{rt.callback_secret}", json=note)).status_code == 204
+    assert (await _post(app, "/notifications/3gpp/fault/guessed", json=note)).status_code == 404
+    assert list(rt.alarms.active) == ["1"]
+    await rt.client.aclose()

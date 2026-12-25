@@ -58,7 +58,8 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `pm_files.subscribe` [pm-subscribe] | false | Own notifyFileReady subscription (TS 28.532): a file is fetched as soon as it is announced; listing stays as the safety net. Needs `fault.callback_base_url` and a token the producer lets subscribe |
 | `pm_files.lookback_s` | 3600 | Listing window |
 | `pm_files.max_file_bytes` | 20 MB | Also bounds decompression |
-| `pm_files.allowed_file_hosts` [pm-allowed-file-hosts] | [] | Extra hosts `fileLocation` may name (their certificate must verify; the token is sent to them) |
+| `pm_files.allowed_file_hosts` [pm-allowed-file-hosts] | [] | Extra hosts `fileLocation` may name (their certificate must verify; no token unless `send_token_to_file_hosts`) |
+| `pm_files.send_token_to_file_hosts` [pm-send-token-to-file-hosts] | false | Also send the management system's token to those hosts. The token otherwise only goes to the management system's own addresses |
 | `pm_files.rewrite_file_hosts` [pm-rewrite-file-hosts] | [] | Fetch these hosts' files through the MnSRoot host (NAT, certificate mismatch) |
 | `pm_files.sftp.enabled` [pm-sftp-host set] | false | Read TS 32.435 files (`.xml`, `.xml.gz`) that the system exports to an SFTP directory. Read only: list and read, never write, rename or delete |
 | `pm_files.sftp.host`, `.port` [pm-sftp-host, pm-sftp-port] | —, 22 | SFTP server |
@@ -73,7 +74,8 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `r1.production_job_definition` | {} | productionJobDefinition sent with each request |
 | `r1.interval_s` [r1-interval] | 300 | |
 | `ves.enabled` [ves-enabled] | false | VES receiver on `:8443` |
-| `ves.basic_auth_user` [ves-user], `ves.basic_auth_password_file` | — | Expected sender credentials |
+| `ves.basic_auth_user` [ves-user], `ves.basic_auth_password_file` | — | Expected sender credentials; required when `ves.enabled` |
+| `ves.allow_unauthenticated` [ves-allow-unauthenticated] | false | Accept VES without credentials (closed lab only: anyone reaching the port could inject events) |
 | `ves.accept_fault` | false | Also keep VES fault events (separate `<id>-ves` source) |
 | `intent.enabled`, `intent.report_dns` [intent-report-dns], `intent.interval_s` | off | TS 28.312 IntentReport DNs |
 
@@ -171,6 +173,7 @@ source cannot be read again after a restart.
 | `server.tls_port` | 8443 | HTTPS: callbacks (only with a certificate) |
 | `server.tls_cert_file`, `server.tls_key_file` | — | Without them callbacks are plain HTTP on `port` (lab only; warning event) |
 | `server.max_body_bytes` | 2 MB | Callback body limit |
+| `server.callback_allowed_sources` [callback-allowed-sources] | [] | Addresses or networks that may send notifications, streams and VES events (others: 403, `callback.sender_refused` event). Empty: any sender that knows the callback secret or the VES credentials. Behind a NodePort, the Service needs `externalTrafficPolicy: Local` so the sender's address is kept |
 | `coordination.mode` [ha-mode] | `single` | `kubernetes-lease` for active-standby |
 | `coordination.lease_name`, `namespace`, `lease_duration_s` | `smo-observability`, pod namespace, 15 | |
 | `state_dir` | — | Keeps the own subscription URL so a crash leaves no orphan |

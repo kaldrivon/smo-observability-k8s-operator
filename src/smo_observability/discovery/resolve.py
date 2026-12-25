@@ -18,7 +18,7 @@ from typing import Optional
 import httpx
 
 from ..configuration.settings import Settings
-from ..security.http import GuardedClient
+from ..security.http import GuardedClient, management_addresses
 from .capabilities import discover
 
 PRESENT = ("supported", "unauthorized")         # the interface exists (unauthorized: the token may not read it)
@@ -41,7 +41,8 @@ async def resolve(s: Settings, transport: Optional[httpx.AsyncBaseTransport] = N
     derived = s.source.derived
     if not derived and s.fault.interface != "auto":
         return Resolution(s, fault_interface=s.fault_interface())
-    client = GuardedClient(s.source, (), transport=transport)          # GET only
+    client = GuardedClient(s.source, (), transport=transport,            # GET only
+                           addresses=management_addresses(s.source, s.r1.api_root))
     try:
         caps = await discover(s, client)
     finally:

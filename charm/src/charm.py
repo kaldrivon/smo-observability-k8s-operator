@@ -67,6 +67,25 @@ CLUSTER_NO_PROXY = ("localhost", "127.0.0.1", "::1", ".svc", ".cluster.local")
 PIN_KEY = "producer-certificate"  # peer application data: {"url", "sha256", "pem"} (a public certificate)
 
 
+def _receiver_problems(c) -> list[str]:
+    """What the connector receives: callbacks, streams, VES."""
+    out = []
+    for opt in ("fault-subscribe", "pm-subscribe", "pm-streaming"):
+        if c.get(opt) and not c.get("callback-base-url"):
+            out.append(f"{opt} needs callback-base-url")
+    if c.get("ves-enabled") and not c.get("ves-user") and not c.get("ves-allow-unauthenticated"):
+        out.append(
+            "ves-enabled needs ves-user (password: ves-password in the credentials secret), "
+            "or ves-allow-unauthenticated=true for a closed lab"
+        )
+    for n in _split(c.get("callback-allowed-sources", ""), ","):
+        try:
+            ipaddress.ip_network(n, strict=False)
+        except ValueError:
+            out.append(f"callback-allowed-sources: {n} is not an address or network")
+    return out
+
+
 def _split(v: object, sep: str) -> list[str]:
     return [x.strip() for x in str(v or "").split(sep) if x.strip()]
 
@@ -199,6 +218,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             "trust_producer_certificate",
             "forget_producer_certificate",
             "show_stream_target",
+            "rotate_stream_target",
             "draft_snmp_mapping",
         ):
             self.framework.observe(getattr(self.on, f"{name}_action"), getattr(self, f"_act_{name}"))
@@ -285,12 +305,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             out.append("oauth2-token-url needs oauth2-client-id")
         if c.get("oauth2-auth-method") not in ("client_secret_basic", "client_secret_post"):
             out.append("oauth2-auth-method is client_secret_basic or client_secret_post")
-        if c.get("fault-subscribe") and not c.get("callback-base-url"):
-            out.append("fault-subscribe needs callback-base-url")
-        if c.get("pm-subscribe") and not c.get("callback-base-url"):
-            out.append("pm-subscribe needs callback-base-url")
-        if c.get("pm-streaming") and not c.get("callback-base-url"):
-            out.append("pm-streaming needs callback-base-url")
+        out += _receiver_problems(c)
         out += self._collection_problems(url)
         if c.get("ha-mode") not in ("single", "kubernetes-lease"):
             out.append("ha-mode is single or kubernetes-lease")
@@ -320,6 +335,8 @@ class SmoObservabilityCharm(ops.CharmBase):
             missing = [k for k in need if not content.get(k)]
             if missing:
                 return None, f"credentials-secret has no `{'`, `'.join(missing)}` (needed by snmp-enabled)"
+        if self.config.get("ves-enabled") and self.config.get("ves-user") and not content.get("ves-password"):
+            return None, "credentials-secret has no `ves-password` (needed by ves-user)"
         if self.config.get("pm-sftp-host") and not (content.get("sftp-password") or content.get("sftp-private-key")):
             return None, "credentials-secret has no `sftp-password` or `sftp-private-key` (needed by pm-sftp-host)"
         return content, None
@@ -382,6 +399,23 @@ class SmoObservabilityCharm(ops.CharmBase):
                 "Treat the stream target like a password: it is the only credential.",
             }
         )
+
+    def _act_rotate_stream_target(self, event: ops.ActionEvent) -> None:
+        """A new random stream target (the old one stops working at once). Use it when the old one may be known
+        to someone else; the PerfMetricJob on the management system must then be changed to the new value."""
+        if not self.unit.is_leader():
+            event.fail(f"run this on the leader unit: juju run {self.app.name}/leader rotate-stream-target")
+            return
+        rel = self.model.get_relation(PEER)
+        if rel is None or not self.config.get("pm-streaming") or not self.config.get("callback-base-url"):
+            event.fail("set pm-streaming=true and callback-base-url first")
+            return
+        import secrets as _secrets
+
+        rel.data[self.app][STREAM_KEY] = _secrets.token_urlsafe(32)
+        self._reconcile()
+        self._act_show_stream_target(event)
+        event.log("the old stream target no longer works; change reportingCtrl.streamTarget of the PerfMetricJob")
 
     def _producer_url(self) -> str | None:
         for k in ("smo-url", "mns-root", "tmf642-base", "tmf639-base"):
@@ -463,6 +497,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                 "subscribe": bool(c["pm-subscribe"]),
                 "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ","),
                 "allowed_file_hosts": _split(c["pm-allowed-file-hosts"], ","),
+                "send_token_to_file_hosts": bool(c.get("pm-send-token-to-file-hosts")),
                 **(
                     {
                         "sftp": {
@@ -492,6 +527,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                     if c.get("ves-user") and has_ves_password
                     else {}
                 ),
+                "allow_unauthenticated": bool(c.get("ves-allow-unauthenticated")),
             },
             "intent": {
                 "enabled": bool(_split(c["intent-report-dns"], ";")),
@@ -506,6 +542,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             "server": {
                 "port": HTTP_PORT,
                 "tls_port": TLS_PORT,
+                "callback_allowed_sources": _split(c.get("callback-allowed-sources", ""), ","),
                 **(
                     {"tls_cert_file": f"{CONF_DIR}/tls/server.crt", "tls_key_file": f"{CONF_DIR}/tls/server.key"}
                     if tls
@@ -818,7 +855,12 @@ class SmoObservabilityCharm(ops.CharmBase):
         if not ok and not bad:
             # just started: discovery has not found anything yet (not "0 available", which reads as a working setup)
             out.append(ops.WaitingStatus("connector discovering the management system's interfaces"))
-        out.append(ops.ActiveStatus(f"{len(ok)} interface(s) available"))
+        note = (
+            "; SNMP v2c on: its community travels in clear text, prefer v3"
+            if self.config.get("snmp-enabled") and self.config.get("snmp-allow-v2c")
+            else ""
+        )
+        out.append(ops.ActiveStatus(f"{len(ok)} interface(s) available{note}"))
         return out
 
     def _on_collect_status(self, event: ops.CollectStatusEvent) -> None:
@@ -940,6 +982,10 @@ class SmoObservabilityCharm(ops.CharmBase):
             "intent-reports": str(len(cfg["intent"]["report_dns"])),
             "based-on": "connector discovery" if caps else "configuration only (connector not answering)",
         }
+        seen = (caps or {}).get("callback_sources") or {}
+        if seen:  # the addresses notifications came from, for callback-allowed-sources
+            results["callback-senders-seen"] = ", ".join(sorted(seen))
+        results["callback-allowed-sources"] = str(self.config.get("callback-allowed-sources") or "any")
         results["sftp-pm-files"] = (
             (
                 "True"

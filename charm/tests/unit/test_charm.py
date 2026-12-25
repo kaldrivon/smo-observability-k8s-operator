@@ -270,6 +270,40 @@ def test_streaming_secret_shared_and_rendered(tmp_path):
     from smo_observability.configuration.settings import Settings
 
     Settings.model_validate(cfg)
+    c.run(c.on.action("rotate-stream-target"), out)
+    new_value = results(c)["stream-target"].split("/streaming/")[1].split("/")[0]
+    assert new_value != secret_value and len(new_value) >= 32
+    assert (tmp_path / "secrets" / "stream-target").read_text().strip() == new_value
+
+
+def test_receivers_hardening_rendered(tmp_path):
+    """VES without credentials only when allowed explicitly; the callback sender allowlist reaches the connector."""
+    s = secret()
+    for extra, ves in (
+        ({"ves-allow-unauthenticated": True}, {"enabled": True, "allow_unauthenticated": True}),
+        ({"ves-user": "ves"}, None),
+    ):
+        st = testing.State(
+            containers={container(tmp_path)},
+            secrets={s},
+            config={
+                "smo-url": "https://smo.example:8770",
+                "credentials-secret": s.id,
+                "ves-enabled": True,
+                "callback-allowed-sources": "192.168.138.226, 10.97.0.0/24",
+                **extra,
+            },
+        )
+        out = ctx().run(ctx().on.config_changed(), st)
+        if ves is None:  # ves-user, but no ves-password in the secret
+            assert "ves-password" in out.unit_status.message, out.unit_status
+            continue
+        cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
+        assert cfg["ves"]["enabled"] is True and cfg["ves"]["allow_unauthenticated"] is True
+        assert cfg["server"]["callback_allowed_sources"] == ["192.168.138.226", "10.97.0.0/24"]
+        from smo_observability.configuration.settings import Settings
+
+        Settings.model_validate(cfg)
 
 
 def test_certificate_names_the_callback_address(tmp_path):
@@ -651,6 +685,8 @@ def test_new_option_problems(tmp_path):
         ({"pm-sftp-host": "files.example", "pm-sftp-user": "pm"}, "needs pm-sftp-host-key"),
         ({"r1-dme-types": "a:b:1", "smo-url": "", "mns-root": "https://smo.example/3GPPManagement"}, "r1-dme-types"),
         ({"metrics-scrape-interval": 5}, "metrics-scrape-interval"),
+        ({"ves-enabled": True}, "ves-enabled needs ves-user"),
+        ({"callback-allowed-sources": "10.0.0.0/8, not-an-ip"}, "callback-allowed-sources: not-an-ip"),
     ):
         st = testing.State(containers={container(tmp_path)}, secrets={secret()}, config={**base, **extra})
         out = ctx().run(ctx().on.config_changed(), st)
@@ -791,3 +827,19 @@ def test_scrape_interval_is_sent_to_prometheus(tmp_path):
     out = ctx().run(ctx().on.config_changed(), st)
     jobs = json.loads(out.get_relation(rel.id).local_app_data["scrape_jobs"])
     assert jobs[0]["scrape_interval"] == "15s"
+
+
+def test_snmp_v2c_is_flagged_in_the_status(tmp_path, monkeypatch):
+    import charm as charm_mod
+
+    caps = {"leader": True, "interfaces": {"snmp-fm-notifications": {"status": "listening"}}}
+    monkeypatch.setattr(charm_mod.SmoObservabilityCharm, "_capabilities", lambda self: caps)
+    s = testing.Secret({"token": "t", "snmp-community": "public"})
+    st = testing.State(
+        leader=True,
+        containers={_running(tmp_path)},
+        secrets={s},
+        config={"snmp-enabled": True, "snmp-allow-v2c": True, "credentials-secret": s.id},
+    )
+    out = ctx().run(ctx().on.update_status(), st).unit_status
+    assert out.name == "active" and "SNMP v2c on" in out.message, out

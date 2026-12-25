@@ -136,3 +136,54 @@ def test_nf_grouping_assumes_no_vendor_class_names():
     assert managed_element("SubNetwork=A,SubNetwork=B,Site=S1,Rack=3") == "SubNetwork=A,SubNetwork=B,Site=S1"
     assert managed_element("System=1") == "System=1"
     assert managed_element("SubNetwork=A") == "SubNetwork=A"
+
+
+def test_fault_index_matches_a_full_scan_through_random_changes():
+    """The incremental index of faults (same object, type, cause, problem) always equals a scan of all alarms."""
+    import random
+    from smo_observability.models.alarm import from_alarm_record
+    from smo_observability.reconciliation.alarm_store import AlarmStore, fault_key
+    rnd = random.Random(7)
+    st = AlarmStore("s")
+    seen_groups = 0
+
+    def ts(step):                                      # steadily later times: nothing rejected as out of order
+        return f"2030-01-01T{step // 3600:02d}:{step // 60 % 60:02d}:{step % 60:02d}Z"
+
+    def scan():
+        g = {}
+        for a in st.active.values():
+            if (k := fault_key(a)) is not None:
+                g.setdefault(k, []).append(a.alarm_id)
+        return sorted(sorted(v) for v in g.values() if len(v) > 1)
+
+    for step in range(3000):
+        aid = str(rnd.randrange(60))
+        if rnd.random() < 0.6:
+            st.notify("notifyNewAlarm" if aid not in st.active else "notifyChangedAlarm",
+                      {"alarmId": aid, "notificationId": step, "eventTime": ts(step),
+                       "objectInstance": f"ManagedElement=E{rnd.randrange(3)}", "perceivedSeverity": "MAJOR",
+                       "probableCause": rnd.choice(["p1", "p2"]), "specificProblem": rnd.choice(["", "x"])})
+        elif rnd.random() < 0.5:
+            st.notify("notifyClearedAlarm", {"alarmId": aid, "notificationId": step, "perceivedSeverity": "CLEARED",
+                                             "eventTime": ts(step)})
+        else:
+            keep = [a for a in st.active.values() if rnd.random() < 0.8]
+            st.reconcile(keep)
+        assert st.same_fault_groups() == scan(), step
+        seen_groups += bool(scan())
+    assert st.stats["accepted"] > 1000 and seen_groups > 500       # the index was really exercised
+
+
+def test_long_alarm_texts_are_shortened_not_dropped():
+    from smo_observability.models.alarm import SHORTENED, from_alarm_record
+    from smo_observability.reconciliation.alarm_store import AlarmStore
+    st = AlarmStore("s")
+    huge = "A" * 200_000
+    st.notify("notifyNewAlarm", {"alarmId": "1", "eventTime": "2030-01-01T00:00:00Z", "perceivedSeverity": "MAJOR",
+                                 "objectInstance": "ManagedElement=E", "additionalText": huge, "specificProblem": huge})
+    a = st.active["1"]
+    assert len(a.additional_text) == 4096 and a.additional_text.endswith(SHORTENED)
+    assert len(a.specific_problem) == 4096
+    r = from_alarm_record("s", "2", {"perceivedSeverity": "MINOR", "objectInstance": "X=" + huge})
+    assert len(r.object_instance) == 2048 and r.alarm_id == "2"

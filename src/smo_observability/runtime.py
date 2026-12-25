@@ -43,13 +43,16 @@ from .models.alarm import Alarm
 from .models.state import InventoryStore, ManagedElement, PmStore
 from .reconciliation.alarm_store import AlarmStore, repeated_ids
 from .security import certs
-from .security.http import GuardedClient, is_tls_error
+from .security.http import GuardedClient, is_tls_error, management_addresses
+from .statefiles import StateWriter
 
 log = logging.getLogger(__name__)
 REDISCOVER_S = 3600
 MNS_PROBED = ("3gpp-fault-mns", "3gpp-alarm-list", "3gpp-file-data-reporting-mns")   # probed MnS interfaces on ProvMnS's host
 SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
 R1_VES_SEEN_MAX = 20000    # VES events over R1 remembered so a repeated one-time answer is used once
+SNMP_SNAPSHOT_S = 300    # the SNMP alarm journal is folded into a snapshot this often (or at SNMP_JOURNAL_MAX lines)
+SNMP_JOURNAL_MAX = 5000
 COVERAGE_GRACE_S = 180   # an alarm missing from one full interface this long is a producer problem, not timing
 RETRY_DISCOVER_S = 60        # while an interface failed in a way that may clear by itself (429, 5xx, unreachable, TLS)
 
@@ -67,7 +70,10 @@ class Runtime:
             s.fault_interface(), FaultMnS)
         self.client = GuardedClient(s.source, fault_cls.write_patterns(s) + FileDataReporting.write_patterns(s)
                                     + R1Dme.write_patterns(s),
-                                    transport=transport)
+                                    transport=transport,
+                                    addresses=management_addresses(s.source, s.r1.api_root),
+                                    token_extra_hosts=s.pm_files.allowed_file_hosts
+                                    if s.pm_files.send_token_to_file_hosts else ())
         self.sem = asyncio.Semaphore(s.source.max_concurrency)
         if fault_cls is Tmf642Alarms:
             self.fault = Tmf642Alarms(s, self.client)
@@ -91,13 +97,18 @@ class Runtime:
         # SNMP: notifications only (no list to read), so the active set is kept across restarts in state_dir
         self.snmp = SnmpReceiver(s.snmp, self.on_snmp, self.on_snmp_refused) if s.snmp.enabled else None
         self.snmp_alarms = AlarmStore(f"{s.source.id}-snmp", self._on_alarm)
+        self.writer = StateWriter()                      # state files are written off the event loop
+        self._snmp_journal_lines = 0
+        self._snmp_snapshot_at = time.time()
         self._snmp_last = 0.0
         self._snmp_warned: set[tuple] = set()
         if self.snmp:
-            self._load_snmp_alarms()
+            self._load_snmp_alarms()       # (uses self.writer: created before)
         self._r1_alarm_types: set[str] = set()
         self._r1_warned: set[str] = set()
         self._data_problems: dict[tuple, tuple] = {}     # (store, problem) -> alarm IDs last reported
+        self.callback_sources: dict[str, int] = {}       # sender address -> requests (at most 20 addresses)
+        self._refused_senders: set[str] = set()
         self._missing_since: dict[tuple, float] = {}      # ((alarm_id, nf), store lacking it) -> first seen
         self.missing_on_interface: list[tuple] = []       # the same, lasting COVERAGE_GRACE_S or more
         self._mono = time.monotonic
@@ -598,7 +609,14 @@ class Runtime:
         else:
             self.snmp_alarms.notify("notifyClearedAlarm", it.body)
             self.m.snmp_notifications.labels(src, "cleared").inc()
-        self._save_snmp_alarms()
+        self._journal_snmp_alarm(str(it.body.get("alarmId")))
+
+    def note_refused_sender(self, sender: str) -> None:
+        """A callback, stream or VES request from outside server.callback_allowed_sources: one event per address."""
+        if sender not in self._refused_senders and len(self._refused_senders) < 200:
+            self._refused_senders.add(sender)
+            self.events.emit("callback.sender_refused", level="warning", source=self.settings.source.id,
+                             sender=sender, reason="not in server.callback_allowed_sources")
 
     def on_snmp_refused(self, sender: str, reason: str) -> None:
         src = self.settings.source.id
@@ -620,35 +638,68 @@ class Runtime:
         d = self.settings.state_dir
         return d / f"snmp-alarms-{self.settings.source.id}.json" if d else None
 
+    def _snmp_journal(self):
+        d = self.settings.state_dir
+        return d / f"snmp-alarms-{self.settings.source.id}.journal" if d else None
+
+    @staticmethod
+    def _snmp_record(a) -> dict:
+        return {"perceivedSeverity": a.severity, "objectInstance": a.object_instance, "alarmType": a.alarm_type,
+                "probableCause": a.probable_cause, "specificProblem": a.specific_problem,
+                "additionalText": a.additional_text, "alarmRaisedTime": a.raised.isoformat() if a.raised else None,
+                "ackState": a.ack_state}
+
     def _load_snmp_alarms(self) -> None:
+        """The snapshot, then the journal of changes made after it (each line: one raise or clear)."""
         import json
-        f = self._snmp_file()
-        if f is None or not f.exists():
+        f, j = self._snmp_file(), self._snmp_journal()
+        if f is None:
             return
+        records: dict = {}
         try:
-            records = json.loads(f.read_text())
+            if f.exists():
+                records = json.loads(f.read_text())
+            if j is not None and j.exists():
+                for line in j.read_text().splitlines():
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue                  # a line cut short by a crash: the ones before it count
+                    if e.get("op") == "raise" and isinstance(e.get("r"), dict):
+                        records[str(e["id"])] = e["r"]
+                    elif e.get("op") == "clear":
+                        records.pop(str(e.get("id")), None)
             alarms = [from_alarm_record(self.snmp_alarms.source, aid, r) for aid, r in records.items()]
         except (OSError, ValueError, AttributeError):
             return
         self.snmp_alarms.reconcile(alarms)              # reason initial_sync: restored, not new
+        self._snapshot_snmp_alarms()                     # fold the journal in
 
-    def _save_snmp_alarms(self) -> None:
+    def _journal_snmp_alarm(self, aid: str) -> None:
+        """One line per change (its size does not grow with the number of alarms); a snapshot now and then."""
         import json
-        f = self._snmp_file()
+        j = self._snmp_journal()
+        if j is None:
+            return
+        a = self.snmp_alarms.active.get(aid)
+        e = {"op": "raise", "id": aid, "r": self._snmp_record(a)} if a is not None else {"op": "clear", "id": aid}
+        self.writer.append(j, json.dumps(e) + "\n")
+        self._snmp_journal_lines += 1
+        if self._snmp_journal_lines >= SNMP_JOURNAL_MAX or time.time() - self._snmp_snapshot_at >= SNMP_SNAPSHOT_S:
+            self._snapshot_snmp_alarms()
+
+    def _snapshot_snmp_alarms(self) -> None:
+        """All active SNMP alarms into the snapshot, then an empty journal (in that order, in the background)."""
+        import json
+        f, j = self._snmp_file(), self._snmp_journal()
         if f is None:
             return
-        out = {a.alarm_id: {"perceivedSeverity": a.severity, "objectInstance": a.object_instance,
-                            "alarmType": a.alarm_type, "probableCause": a.probable_cause,
-                            "specificProblem": a.specific_problem, "additionalText": a.additional_text,
-                            "alarmRaisedTime": a.raised.isoformat() if a.raised else None,
-                            "ackState": a.ack_state} for a in self.snmp_alarms.active.values()}
-        try:
-            f.parent.mkdir(parents=True, exist_ok=True)
-            tmp = f.with_suffix(".tmp")
-            tmp.write_text(json.dumps(out))
-            tmp.replace(f)
-        except OSError:
-            pass
+        out = {a.alarm_id: self._snmp_record(a) for a in self.snmp_alarms.active.values()}
+        self.writer.replace(f, json.dumps(out))
+        if j is not None:
+            self.writer.replace(j, "")
+        self._snmp_journal_lines = 0
+        self._snmp_snapshot_at = time.time()
 
     # ------------------------------------------------------------------ files already read (kept across restarts)
     def _processed_file(self):
@@ -669,17 +720,12 @@ class Runtime:
             if isinstance(data, dict) else {}
 
     def _save_processed(self) -> None:
+        """In the background; not persisted (disk error): a restart reads the look-back window again."""
         import json
         f = self._processed_file()
         if f is None:
             return
-        try:
-            f.parent.mkdir(parents=True, exist_ok=True)
-            tmp = f.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.processed_files))
-            tmp.replace(f)
-        except OSError:
-            pass                              # not persisted: a restart reads the look-back window again
+        self.writer.replace(f, json.dumps(self.processed_files))
 
     def _prune_and_save_processed(self) -> None:
         cutoff = time.time() - 2 * self.settings.pm_files.lookback_s
@@ -909,4 +955,7 @@ class Runtime:
         for task in self._tasks:
             with suppress(asyncio.CancelledError, Exception):
                 await task
+        if self.snmp:
+            self._snapshot_snmp_alarms()
+        await asyncio.to_thread(self.writer.close)       # everything requested is on disk before exit
         await self.client.aclose()

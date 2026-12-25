@@ -151,6 +151,9 @@ class FaultConfig(Strict):
     def _cb(self):
         if self.subscribe and not self.callback_base_url:
             raise ValueError("fault.subscribe needs fault.callback_base_url")
+        if self.callback_base_url is not None and self.callback_base_url.scheme != "https":
+            raise ValueError("fault.callback_base_url must be https: the callback secret and the notifications "
+                             "cross the network")
         return self
 
 
@@ -211,7 +214,10 @@ class PmFilesConfig(Strict):
     max_file_bytes: int = Field(20_000_000, ge=10_000, le=200_000_000)
     allowed_file_hosts: list[str] = Field(default_factory=list,
                                           description="Hosts besides the MnSRoot host that fileLocation may point to "
-                                                      "(same TLS trust and token are used).")
+                                                      "(same TLS trust; the token only with "
+                                                      "send_token_to_file_hosts).")
+    send_token_to_file_hosts: bool = Field(False, description="Also send the management system's token to the hosts "
+                                           "in allowed_file_hosts. Off: those hosts get no credentials.")
     rewrite_file_hosts: list[str] = Field(default_factory=list,
                                           description="Hosts in fileLocation that are fetched through the MnSRoot "
                                                       "host and port instead (NAT, proxies, or a producer that names "
@@ -226,6 +232,17 @@ class VesConfig(Strict):
                                                   "Fault Supervision MnS already reports.")
     basic_auth_user: Optional[str] = None
     basic_auth_password_file: Optional[Path] = None
+    allow_unauthenticated: bool = Field(False, description="Accept VES events without HTTP Basic credentials. Anyone "
+                                        "who reaches the callback port could then inject events: only for a closed "
+                                        "lab.")
+
+    @model_validator(mode="after")
+    def _auth(self):
+        if self.enabled and not (self.basic_auth_user and self.basic_auth_password_file) \
+                and not self.allow_unauthenticated:
+            raise ValueError("ves.enabled needs ves.basic_auth_user and ves.basic_auth_password_file "
+                             "(or ves.allow_unauthenticated: true, for a closed lab only)")
+        return self
 
 
 class IntentConfig(Strict):
@@ -258,6 +275,17 @@ class ServerConfig(Strict):
     tls_cert_file: Optional[Path] = None
     tls_key_file: Optional[Path] = None
     max_body_bytes: int = Field(2_000_000, ge=10_000, le=50_000_000)
+    callback_allowed_sources: list[str] = Field(default_factory=list, description="Addresses or networks (CIDR) "
+                                                "that may send notifications, streams and VES events. Empty: any "
+                                                "sender that knows the callback secret (or the VES credentials).")
+
+    @field_validator("callback_allowed_sources")
+    @classmethod
+    def _cb_nets(cls, v):
+        import ipaddress
+        for n in v:
+            ipaddress.ip_network(n, strict=False)
+        return v
 
 
 class CoordinationConfig(Strict):
