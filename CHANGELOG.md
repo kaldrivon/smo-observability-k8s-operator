@@ -22,6 +22,9 @@ Dashboards and inventory:
 - Dashboard 04: the Network function list holds the names the measurements use (it came from the inventory, whose
   names can differ, so a selected NF could show no data); Newest PM period and PM series follow the selection; a
   table lists which network functions report measurements and how recent their newest period is.
+- Measurement files whose `managedElement localDn` stops at the MeContext while `measObjLdn` continues with the
+  ManagedElement now name the network function with that ManagedElement, as streams and alarms do. The same
+  network function appeared twice in dashboard 04 (once from files, once from the stream).
 - Tiles with no value showed nothing: their "No data" / "none configured" text was drawn transparent. Now grey.
 
 Charmhub page:

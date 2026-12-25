@@ -36,3 +36,17 @@ def test_not_a_measurement_file():
 @pytest.mark.parametrize("d,s", [("PT900S", 900), ("PT15M", 900), ("PT1H", 3600), ("PT1H30M", 5400), ("P1D", None), ("", None)])
 def test_duration(d, s):
     assert pm_xml.duration_s(d) == s
+
+
+def test_file_and_stream_name_the_network_function_the_same_way():
+    """localDn at the container (MeContext) and measObjLdn with the ManagedElement below it, full or relative: the
+    values belong to that ManagedElement, as alarms and streams (managed_element of measObjDn) name it."""
+    from smo_observability.collection.pm_xml import _element
+    from smo_observability.models.alarm import managed_element
+    me = "SubNetwork=DEMO,MeContext=O-DU"
+    full = "SubNetwork=DEMO,MeContext=O-DU,ManagedElement=1,GNBDUFunction=1,NRCellDU=1"
+    assert _element(me, full) == managed_element(full) == "SubNetwork=DEMO,MeContext=O-DU,ManagedElement=1"
+    assert _element(me, "ManagedElement=1,GNBDUFunction=1") == "SubNetwork=DEMO,MeContext=O-DU,ManagedElement=1"
+    assert _element("RNC-Gbg-1", "RncFunction=RF-1,UtranCell=Gbg-997") == "RNC-Gbg-1"      # TS 32.435 example
+    assert _element("SubNetwork=1,ManagedElement=DU-1", "SubNetwork=1,ManagedElement=DU-1,X=1") == "SubNetwork=1,ManagedElement=DU-1"
+    assert _element(me, me) == me

@@ -65,6 +65,17 @@ def _child(el, name):
     return None
 
 
+def _element(me_dn: str, obj: str) -> str:
+    """The network function a value belongs to, named as alarms and streams name it. When managedElement localDn
+    stops at the container (MeContext, TS 32.300) and measObjLdn continues with the ManagedElement RDN, as a full DN
+    or relative to localDn, the ManagedElement is part of the name; otherwise localDn as given."""
+    if not me_dn or "ManagedElement=" in me_dn:
+        return me_dn
+    rest = obj[len(me_dn) + 1:] if obj.startswith(me_dn + ",") else obj
+    first = rest.split(",", 1)[0].strip()
+    return f"{me_dn},{first}" if first.startswith("ManagedElement=") else me_dn
+
+
 def _num(text: Optional[str]) -> Optional[float]:
     t = (text or "").strip()
     if not t:
@@ -120,5 +131,5 @@ def parse(data: bytes) -> PmFile:
                 for p, name in pos.items():
                     if not name:
                         continue
-                    out.samples.append(PmSample(me_dn, mid, name, obj, vals.get(p), gran, end, sus))
+                    out.samples.append(PmSample(_element(me_dn, obj), mid, name, obj, vals.get(p), gran, end, sus))
     return out
