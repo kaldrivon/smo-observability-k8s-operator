@@ -160,9 +160,9 @@ FRESH = [{"color": "green", "value": None}, {"color": "orange", "value": 600}, {
 RUNNING = 'and on (source) group by (source) (smo_interface_supported{source=~"$source"})'
 
 
-def freshness_panel(d: D, title: str, metric: str, w=6):
+def freshness_panel(d: D, title: str, metric: str, w=6, extra: str = ""):
     # instant query over the last 7 days: the real age, also after a restart, and "No data" only when nothing came
-    d.panel("stat", title, [inst_series(f"time() - max(max_over_time({metric}{{source=~\"$source\"}}[7d]) {RUNNING})")],
+    d.panel("stat", title, [inst_series(f"time() - max(max_over_time({metric}{{source=~\"$source\"{extra}}}[7d]) {RUNNING})")],
             w=w, h=4, unit="s",
             thresholds=FRESH, description="Seconds since the connector last received this data. Orange after 10 "
             "minutes, red after 30 (example thresholds; set them to your collection intervals).",
@@ -418,21 +418,23 @@ def alarm_analysis() -> D:
 
 # ---------------------------------------------------------------------------------------------- 04 performance
 def performance() -> D:
+    # the network functions as the measurements name them (they may differ from the inventory's DNs)
+    pm_nf = var_query("nf", "Network function", 'label_values(smo_pm_measurement{source=~"$source"}, nf)')
     meas = var_query("measurement", "Measurement", 'label_values(smo_pm_measurement{source=~"$source",nf=~"$nf"}, measurement)')
     obj = var_query("object", "Measured object", 'label_values(smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement"}, object)')
     d = D("04", "Measurements exactly as the producer reported them: 3GPP TS 32.435 files (via the TS 28.532 file "
           "data reporting MnS) and VES measurement events. Values are per granularity period (counters are not "
           "cumulative). Names are the producer's measurement names; they are TS 28.552 / O-RAN names only when the "
           "producer used those. Empty results are not shown as zero.",
-          DS_VARS + [SOURCE, NF, meas, obj])
-    freshness_panel(d, "Newest PM period", "smo_pm_period_end_timestamp_seconds", w=8)
-    d.panel("stat", "PM series", [q('sum(smo_pm_series{source=~"$source"})')], w=8, h=4,
-            thresholds=[{"color": "blue", "value": None}],
-            description="Series exported now (bounded by max_pm_series).")
+          DS_VARS + [SOURCE, pm_nf, meas, obj])
+    freshness_panel(d, "Newest PM period", "smo_pm_period_end_timestamp_seconds", w=8, extra=',nf=~"$nf"')
+    d.panel("stat", "PM series", [inst_series('count(smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"})')],
+            w=8, h=4, thresholds=[{"color": "blue", "value": None}], field_extra={"noValue": "0"},
+            description="Measurement series in the selection above. All of them together are bounded by max-pm-series.")
     d.panel("stat", "Suspect values", [q('sum(smo_pm_suspect_values{source=~"$source",nf=~"$nf"})')], w=8, h=4,
             thresholds=[{"color": "green", "value": None}, {"color": "orange", "value": 1}],
             description="Values the producer flagged <suspect>true</suspect> since the connector started.")
-    d.panel("timeseries", "$measurement", [q('smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}',
+    d.panel("timeseries", "Measurement: $measurement", [q('smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}',
                                             "{{nf}} {{object}}")], w=24, h=10,
             field_extra={"custom": {"lineInterpolation": "stepAfter", "spanNulls": False}},
             description="One line per NF and measured object. Gaps are periods without a value.")
@@ -440,6 +442,16 @@ def performance() -> D:
             w=24, h=9, transformations=[{"id": "organize", "options": {"excludeByName": {"Time": True, "__name__": True, "job": True,
                                                                                         "instance": True, "juju_charm": True,
                                                                                         "juju_model_uuid": True, "juju_unit": True}}}])
+    d.panel("table", "Measurements per network function", [
+        inst('time() - max by (nf) (smo_pm_period_end_timestamp_seconds{source=~"$source"})'),
+        inst('count by (nf) (smo_pm_measurement{source=~"$source"})')],
+        w=24, h=8, description="Every network function that reports measurements, with the age of its newest "
+        "period. A network function that is missing here sends no measurements to the connector: check that a "
+        "measurement job on the management system covers it.",
+        transformations=[{"id": "merge"}, {"id": "organize", "options": {"excludeByName": {"Time": True},
+                          "renameByName": {"nf": "Network function", "Value #A": "Newest period age",
+                                           "Value #B": "Series"}}}],
+        overrides=[{"matcher": {"id": "byName", "options": "Newest period age"}, "properties": [{"id": "unit", "value": "s"}]}])
     return d
 
 

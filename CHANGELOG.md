@@ -19,6 +19,9 @@ Dashboards and inventory:
 - Dashboard 01: the Managed elements, Operationally disabled and Intents tiles open dashboards 06 and 15. Dashboard
   06 lists the operationally disabled network functions on top.
 - Dashboard 02: "Interfaces in an alarm storm" names each interface in a storm with its changes per minute.
+- Dashboard 04: the Network function list holds the names the measurements use (it came from the inventory, whose
+  names can differ, so a selected NF could show no data); Newest PM period and PM series follow the selection; a
+  table lists which network functions report measurements and how recent their newest period is.
 - Tiles with no value showed nothing: their "No data" / "none configured" text was drawn transparent. Now grey.
 
 Charmhub page:

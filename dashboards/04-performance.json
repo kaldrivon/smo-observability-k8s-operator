@@ -68,10 +68,10 @@
           "uid": "${prometheusds}"
         },
         "query": {
-          "query": "label_values(smo_managed_element_info{source=~\"$source\"}, nf)",
+          "query": "label_values(smo_pm_measurement{source=~\"$source\"}, nf)",
           "refId": "nf"
         },
-        "definition": "label_values(smo_managed_element_info{source=~\"$source\"}, nf)",
+        "definition": "label_values(smo_pm_measurement{source=~\"$source\"}, nf)",
         "refresh": 2,
         "multi": true,
         "includeAll": true,
@@ -163,7 +163,7 @@
       },
       "targets": [
         {
-          "expr": "time() - max(max_over_time(smo_pm_period_end_timestamp_seconds{source=~\"$source\"}[7d]) and on (source) group by (source) (smo_interface_supported{source=~\"$source\"}))",
+          "expr": "time() - max(max_over_time(smo_pm_period_end_timestamp_seconds{source=~\"$source\",nf=~\"$nf\"}[7d]) and on (source) group by (source) (smo_interface_supported{source=~\"$source\"}))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -219,7 +219,7 @@
     {
       "type": "stat",
       "title": "PM series",
-      "description": "Series exported now (bounded by max_pm_series).",
+      "description": "Measurement series in the selection above. All of them together are bounded by max-pm-series.",
       "id": 3,
       "datasource": {
         "type": "prometheus",
@@ -233,10 +233,10 @@
       },
       "targets": [
         {
-          "expr": "sum(smo_pm_series{source=~\"$source\"})",
+          "expr": "count(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"})",
           "legendFormat": "",
-          "range": false,
           "instant": true,
+          "range": false,
           "format": "time_series",
           "datasource": {
             "type": "prometheus",
@@ -263,7 +263,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "No data"
+          "noValue": "0"
         },
         "overrides": []
       },
@@ -328,7 +328,7 @@
     },
     {
       "type": "timeseries",
-      "title": "$measurement",
+      "title": "Measurement: $measurement",
       "description": "One line per NF and measured object. Gaps are periods without a value.",
       "id": 5,
       "datasource": {
@@ -413,6 +413,86 @@
               "juju_charm": true,
               "juju_model_uuid": true,
               "juju_unit": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Measurements per network function",
+      "description": "Every network function that reports measurements, with the age of its newest period. A network function that is missing here sends no measurements to the connector: check that a measurement job on the management system covers it.",
+      "id": 7,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheusds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "time() - max by (nf) (smo_pm_period_end_timestamp_seconds{source=~\"$source\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "A"
+        },
+        {
+          "expr": "count by (nf) (smo_pm_measurement{source=~\"$source\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Newest period age"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "transformations": [
+        {
+          "id": "merge"
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "nf": "Network function",
+              "Value #A": "Newest period age",
+              "Value #B": "Series"
             }
           }
         }

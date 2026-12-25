@@ -131,7 +131,7 @@ class Runtime:
         self.ready = False
         self._reconcile_now = asyncio.Event()
         self._inventory_now = asyncio.Event()             # an alarm named a network function the inventory lacks
-        self._inventory_woken = 0.0
+        self._inventory_woken = -1e9                     # (monotonic time can be below a minute after boot)
         self._nf_looked_up: dict[str, float] = {}         # unknown NF -> when it last woke the inventory read
         self._tasks: list[asyncio.Task] = []
         self._stop = asyncio.Event()
