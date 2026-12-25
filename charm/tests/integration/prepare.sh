@@ -14,13 +14,7 @@ mkdir -p "$OUT"
 
 if [ "${SKIP_IMAGE:-0}" != 1 ]; then
   echo "== building the connector rock"
-  (cd "$REPO/containers" && sudo rockcraft pack --destructive-mode) || {
-    # what the pack saw: the end of its log, the tool versions and the package sources
-    sudo sh -c 'tail -80 /root/.local/state/rockcraft/log/rockcraft-*.log'
-    snap list rockcraft charmcraft
-    grep -h "^\(Types\|URIs\|Suites\|Components\)" /etc/apt/sources.list.d/*.sources 2>/dev/null
-    exit 1
-  }
+  "$REPO/containers/pack-rock.sh"
   ROCK=$(ls "$REPO"/containers/*.rock | head -1)
   sudo rockcraft.skopeo --insecure-policy copy "oci-archive:$ROCK" "docker-archive:$OUT/image.tar:smo-observability:it"
   sudo microk8s ctr image import "$OUT/image.tar"

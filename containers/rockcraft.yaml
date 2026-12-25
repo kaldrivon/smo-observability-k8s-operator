@@ -1,4 +1,4 @@
-# Ubuntu rock for the connector. Build: cd containers && rockcraft pack   (needs the rockcraft snap and LXD)
+# Ubuntu rock for the connector. Build: containers/pack-rock.sh   (needs the rockcraft snap and LXD; packs from the repository root)
 # Pebble is the entrypoint of every rock; the charm adds the service layer. Standalone:
 #   docker run --rm -v $PWD/config.yaml:/etc/smo-observability/config.yaml <image> --verbose
 name: smo-observability

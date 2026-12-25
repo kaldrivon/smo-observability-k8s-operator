@@ -46,7 +46,7 @@ The charm uses Charmcraft's `uv` plugin. Packages with compiled parts (cryptogra
 PyYAML) are installed only as binary wheels (`[tool.uv] no-build-package`), so a pack never needs a Rust or C
 toolchain.
 
-The workload image is built separately from `containers/rockcraft.yaml` (`cd ../containers && rockcraft pack`).
+The workload image is built separately from `containers/rockcraft.yaml` with `../containers/pack-rock.sh` (LXD; it packs from the repository root because the rock takes its source from there).
 
 ## Integration tests
 

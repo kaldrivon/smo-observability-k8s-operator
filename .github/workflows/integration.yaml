@@ -43,7 +43,7 @@ jobs:
     # CI runs only in the public repository (the private source repository has no Actions minutes to spare)
     if: github.repository == 'kaldrivon/smo-observability-k8s-operator'
     name: Integration tests (Juju 3.6, MicroK8s, COS)
-    runs-on: ubuntu-26.04            # the base of the charm and the rock: both are packed on the runner itself
+    runs-on: ubuntu-26.04            # the charm's base: packed on the runner; the rock is packed in LXD
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -54,14 +54,14 @@ jobs:
         with:
           enable-cache: false        # nothing stored on GitHub (storage quota)
 
-      - name: Plain package archive address (the craft tools cannot read the runner's mirror+file list)
+      - name: LXD for packing the rock (rockcraft managed mode)
         run: |
-          sudo sed -i 's|mirror+file:/etc/apt/apt-mirrors.txt|http://azure.archive.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources
-          # uncompressed package lists: the craft tools' own apt library reads only those
-          echo 'Acquire::GzipIndexes "false"; Acquire::CompressionTypes::Order:: "gz";' | sudo tee /etc/apt/apt.conf.d/99craft-plain-lists
-          apt-config dump | grep -iE "gzipindexes|compressiontypes|lz4|zstd" || true
-          sudo rm -rf /var/lib/apt/lists/* && sudo apt-get update -q
-          ls /var/lib/apt/lists | grep -i "resolute_universe.*Packages" | head -3
+          snap list lxd >/dev/null 2>&1 || sudo snap install lxd --channel=5.21/stable
+          sudo lxd waitready
+          sudo lxc network show lxdbr0 >/dev/null 2>&1 || sudo lxd init --auto
+          # Docker's forwarding rules otherwise drop the LXD instance's traffic
+          sudo iptables -I DOCKER-USER -i lxdbr0 -j ACCEPT 2>/dev/null || true
+          sudo iptables -I DOCKER-USER -o lxdbr0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || true
 
       - name: Juju on MicroK8s (Concierge)
         run: |

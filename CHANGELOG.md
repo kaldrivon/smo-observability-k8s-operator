@@ -5,9 +5,10 @@
 Ubuntu 26.04 LTS:
 - Charm and rock base `ubuntu@26.04` (Python 3.14; Juju 3.6 or later). `requirements.lock` carries CPython 3.14 wheel
   hashes (also 3.12 and 3.13 for development); the plain Dockerfile uses `ubuntu:26.04`.
-- CI, integration, release and promote workflows run on `ubuntu-26.04` runners (the rock and the charm are packed on
-  the runner itself); connector tests and charm unit tests on Python 3.14. pyright targets 3.14.
-- Lab installer: tested Ubuntu releases 26.04 and 24.04 (others get a warning); guides launch a 26.04 VM.
+- CI, integration, release and promote workflows run on `ubuntu-26.04` runners (the charm is packed on
+  the runner, the rock in an LXD instance with `containers/pack-rock.sh`); connector tests and charm unit tests on
+  Python 3.14. pyright targets 3.14.
+- Lab installer: accepts Ubuntu 26.04 and 24.04 (other releases get a warning); guides launch a 26.04 VM.
 - Refreshing a running application from the 24.04-based revisions to this one was not tested.
 
 ## 0.2.3 — built as revision 31 (image 28), on edge
