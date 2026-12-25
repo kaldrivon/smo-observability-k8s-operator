@@ -24,18 +24,29 @@ parts:
     source: ..
     source-type: local
     python-requirements: [requirements.lock]      # exact pins with sha256 hashes: pip checks them
-    stage-packages: [python3-venv, ca-certificates]   # python3-venv is in universe on 26.04
+    stage-packages: [python3-venv, ca-certificates]
     override-build: |
+      # The python plugin for 26.04 installs the lock and the project in one pip call, and pip cannot check the hash
+      # of a directory. So the plugin installs only the locked, hash-checked dependencies (pyproject.toml set aside),
+      # then the project itself goes in without dependencies, with the same interpreter.
+      mv pyproject.toml pyproject.toml.hold
       craftctl default
-      # When the interpreter's build path is longer than the kernel's 127-character #! limit (a CI checkout of
-      # smo-observability-k8s-operator is), pip writes a /bin/sh wrapper that execs that absolute build path. The
-      # python plugin rewrites only #! lines, so the wrapper would point outside the image. Give such scripts the
-      # same #!/usr/bin/env python3 line the plugin uses for the others.
-      for f in "$CRAFT_PART_INSTALL"/bin/*; do
+      mv pyproject.toml.hold pyproject.toml
+      PY=$(ls "$CRAFT_PART_INSTALL"/usr/bin/python3 "$CRAFT_PART_INSTALL"/bin/python3 2>/dev/null | head -1)
+      pip --python "$PY" install --no-deps .
+      # Scripts written after the plugin's own fix-up (and pip's /bin/sh wrapper when the build path is longer
+      # than the kernel's 127-character #! limit) point at the build path: give them #!/usr/bin/env python3, the
+      # line the plugin uses for the others.
+      for f in "$CRAFT_PART_INSTALL"/usr/bin/* "$CRAFT_PART_INSTALL"/bin/*; do
         [ -f "$f" ] && [ ! -L "$f" ] || continue
-        if [ "$(sed -n 1p "$f")" = "#!/bin/sh" ] && sed -n 2p "$f" | grep -q "^'''exec' "; then
+        first=$(sed -n 1p "$f")
+        if [ "$first" = "#!/bin/sh" ] && sed -n 2p "$f" | grep -q "^'''exec' "; then
           sed -i '1,3d' "$f"
           sed -i '1i #!/usr/bin/env python3' "$f"
           echo "fixed long-path wrapper: ${f##*/}"
+        elif [ "${first#\#!}" != "$first" ] && [ "${first#*"$CRAFT_PART_INSTALL"}" != "$first" ]; then
+          sed -i '1s|.*|#!/usr/bin/env python3|' "$f"
+          echo "fixed build-path #!: ${f##*/}"
         fi
       done
+      ls "$CRAFT_PART_INSTALL"/usr/bin/smo-observability "$CRAFT_PART_INSTALL"/bin/smo-observability 2>/dev/null | grep -q .
