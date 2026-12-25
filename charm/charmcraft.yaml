@@ -16,7 +16,7 @@ links:
   website: https://github.com/kaldrivon/smo-observability-k8s-operator
   contact: info@kaldrivon.com
 
-base: ubuntu@24.04
+base: ubuntu@26.04            # Python 3.14; Juju 3.6 or later
 platforms:
   amd64:
 

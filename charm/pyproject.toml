@@ -4,10 +4,10 @@
 # not in the charm.
 [project]
 name = "smo-observability-k8s"
-version = "0.2.3"
+version = "0.2.4"
 description = "Juju Kubernetes charm for the Kaldrivon SMO Observability Connector"
 license = "Apache-2.0"
-# The charm runs on the ubuntu@24.04 base (Python 3.12). Tested with 3.12 and 3.13.
+# The charm runs on the ubuntu@26.04 base (Python 3.14). Unit tests also pass on 3.12 and 3.13.
 requires-python = ">=3.12"
 dependencies = [
     "ops>=2.17,<4",
@@ -81,5 +81,5 @@ skip = "build,lib,venv,icon.svg,.tox,.git,.mypy_cache,.ruff_cache,.coverage,uv.l
 [tool.pyright]
 include = ["src", "tests"]
 extraPaths = ["lib", "src", "../src"]
-pythonVersion = "3.12"
+pythonVersion = "3.14"
 typeCheckingMode = "basic"

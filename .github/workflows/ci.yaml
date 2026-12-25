@@ -13,13 +13,13 @@ jobs:
   test:
     # CI runs only in the public repository (the private source repository has no Actions minutes to spare)
     if: github.repository == 'kaldrivon/smo-observability-k8s-operator' && (github.event_name != 'schedule')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"     # the image's Python (ubuntu@26.04)
       - name: Install
         run: |
           python -m pip install --upgrade pip
@@ -55,7 +55,7 @@ jobs:
     # CI runs only in the public repository (the private source repository has no Actions minutes to spare)
     if: github.repository == 'kaldrivon/smo-observability-k8s-operator' && (github.event_name != 'schedule')
     name: Charm lint (codespell, ruff, pyright)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -74,11 +74,11 @@ jobs:
   charm-unit:
     # CI runs only in the public repository (the private source repository has no Actions minutes to spare)
     if: github.repository == 'kaldrivon/smo-observability-k8s-operator' && (github.event_name != 'schedule')
-    name: Charm unit tests (Python 3.12, as on the ubuntu@24.04 base)
-    runs-on: ubuntu-24.04
+    name: Charm unit tests (Python 3.14, as on the ubuntu@26.04 base)
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     env:
-      UV_PYTHON: "3.12"
+      UV_PYTHON: "3.14"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -93,7 +93,7 @@ jobs:
     # CI runs only in the public repository (the private source repository has no Actions minutes to spare)
     if: github.repository == 'kaldrivon/smo-observability-k8s-operator'
     name: Known vulnerabilities in locked dependencies (pip-audit)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -115,13 +115,13 @@ jobs:
     if: github.repository == 'kaldrivon/smo-observability-k8s-operator' && (github.event_name != 'schedule')
     # The plain Dockerfile (the rock is built by the release workflow). Builds, then checks the image starts as the
     # unprivileged user and answers its health endpoint with an empty configuration.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - name: Base image (Docker Hub rate-limits shared runners; same official image from its public mirror)
         run: |
-          docker pull ubuntu:24.04 || { docker pull public.ecr.aws/ubuntu/ubuntu:24.04 && docker tag public.ecr.aws/ubuntu/ubuntu:24.04 ubuntu:24.04; }
+          docker pull ubuntu:26.04 || { docker pull public.ecr.aws/ubuntu/ubuntu:26.04 && docker tag public.ecr.aws/ubuntu/ubuntu:26.04 ubuntu:26.04; }
       - name: docker build
         run: docker build -f containers/Dockerfile -t smo-observability:ci .
       - name: Image runs as non-root and reports its version

@@ -71,7 +71,7 @@ def test_vendor_paths_configurable():
 
 
 def test_fetch_certificate_offers_the_ca_the_server_sends(tmp_path):
-    """The CA in the server's chain is what gets offered for trust, also on Python 3.10-3.12 (the image runs 3.12),
+    """The CA in the server's chain is what gets offered for trust, also on Python 3.10-3.12 (the image ran 3.12 until 0.2.3),
     where only the internal SSL object can return the chain. Lab finding 2026-12-16 (integration tests on the rock)."""
     import shutil
     import socket

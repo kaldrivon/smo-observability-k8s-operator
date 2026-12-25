@@ -35,7 +35,7 @@ jobs:
       github.repository == 'kaldrivon/smo-observability-k8s-operator' && (
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && vars.AUTO_RELEASE_EDGE == 'true'))
-    runs-on: ubuntu-24.04          # matches base ubuntu@24.04 of the rock and the charm: packing on the runner itself
+    runs-on: ubuntu-26.04          # matches base ubuntu@26.04 of the rock and the charm: packing on the runner itself
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5

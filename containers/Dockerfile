@@ -1,7 +1,7 @@
 # Plain OCI build (Docker / Podman / BuildKit). The rock (rockcraft.yaml) is the preferred image for Juju;
 # this file is for building where rockcraft is not available.
 #   docker build -f containers/Dockerfile -t smo-observability:0.1.0 .
-FROM ubuntu:24.04 AS build
+FROM ubuntu:26.04 AS build
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml README.md requirements.lock /src/
@@ -10,7 +10,7 @@ RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --upgr
     && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /src/requirements.lock \
     && /opt/venv/bin/pip install --no-cache-dir --no-deps /src
 
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 584792 _daemon_ && useradd -u 584792 -g 584792 -M -s /usr/sbin/nologin _daemon_ \

@@ -2,8 +2,8 @@
 # Pebble is the entrypoint of every rock; the charm adds the service layer. Standalone:
 #   docker run --rm -v $PWD/config.yaml:/etc/smo-observability/config.yaml <image> --verbose
 name: smo-observability
-base: ubuntu@24.04
-version: "0.2.3"
+base: ubuntu@26.04            # Python 3.14
+version: "0.2.4"
 summary: Kaldrivon SMO Observability Connector
 description: Standards-based telecom observability connector for the Canonical Observability Stack.
 license: Apache-2.0

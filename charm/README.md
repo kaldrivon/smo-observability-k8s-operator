@@ -52,7 +52,7 @@ Then connect it to COS (next section).
 ## Try it without a management system
 
 The integration tests use a small synthetic test management system (three network functions, two alarms, one
-measurement file; all synthetic). The same steps give you a working demonstration on any Ubuntu 24.04 machine with
+measurement file; all synthetic). The same steps give you a working demonstration on any Ubuntu 26.04 LTS or 24.04 machine with
 Juju on MicroK8s:
 
 ```bash

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add sha256 hashes to requirements.lock for the image target (CPython 3.12, x86_64) and 3.13.
+"""Add sha256 hashes to requirements.lock for the image target (CPython 3.14 on ubuntu@26.04, x86_64) and 3.12, 3.13 for development.
 
 Usage: python3 tools/gen_lock_hashes.py   (downloads wheels with pip into a temp dir, rewrites the lock)
 Install with: pip install --require-hashes -r requirements.lock
@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK = ROOT / "requirements.lock"
-PYTHONS = ("3.12", "3.13")
+PYTHONS = ("3.12", "3.13", "3.14")
 PLATFORMS = ("manylinux2014_x86_64", "manylinux_2_28_x86_64", "any")
 
 

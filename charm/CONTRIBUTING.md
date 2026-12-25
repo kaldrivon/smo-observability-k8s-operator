@@ -6,7 +6,7 @@ connector's own development are in the repository's [CONTRIBUTING.md](../CONTRIB
 
 ## Set up
 
-Ubuntu 24.04 (or any Linux with Python 3.12 or later) and [uv](https://docs.astral.sh/uv/):
+Ubuntu 26.04 or 24.04 (or any Linux with Python 3.12 or later; the charm runs on 3.14) and [uv](https://docs.astral.sh/uv/):
 
 ```bash
 sudo snap install astral-uv --classic          # or: curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -29,7 +29,7 @@ lock. After changing dependencies: `uv lock`, and commit both files. CI fails wh
 | `tox -e integration` | integration tests on a real Juju model (below) |
 | `tox` | format, lint and unit |
 
-Conventions: Python 3.12, line length 120, ruff rules in `pyproject.toml`, type-checked with pyright (basic). Log with
+Conventions: Python 3.12+ (runs on 3.14), line length 120, ruff rules in `pyproject.toml`, type-checked with pyright (basic). Log with
 the `logging` module, never `print`; never log or return secret values (tokens, passwords, proxy URLs, private
 keys): `tests/unit/test_charm.py::test_secrets_never_in_status_logs_or_action_results` guards this. Status is set
 only in the `collect-status` handler. Commands in the workload container run through Pebble with an argument list
@@ -39,7 +39,7 @@ and a timeout.
 
 ```bash
 python3 sync_assets.py            # copies dashboards and alert rules from the repository into src/
-charmcraft pack                   # uses LXD; on an Ubuntu 24.04 machine you may use: sudo charmcraft pack --destructive-mode
+charmcraft pack                   # uses LXD; on an Ubuntu 26.04 machine you may use: sudo charmcraft pack --destructive-mode
 ```
 
 The charm uses Charmcraft's `uv` plugin. Packages with compiled parts (cryptography, cffi, pydantic-core, rpds-py,

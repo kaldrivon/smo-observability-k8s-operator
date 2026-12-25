@@ -81,7 +81,7 @@ def fetch(url: str, timeout: float = 10.0) -> dict:
         with ctx.wrap_socket(raw, server_hostname=host) as tls:
             leaf = tls.getpeercert(binary_form=True)
             chain: Optional[list] = None
-            # Python 3.13+: public method. 3.10-3.12 (the image runs 3.12): the same method on the internal SSL
+            # Python 3.13+: public method. 3.10-3.12 (the image ran 3.12 until 0.2.3): the same method on the internal SSL
             # object. Without either, only the server certificate can be offered for trust.
             get_chain = (getattr(tls, "get_unverified_chain", None)
                          or getattr(getattr(tls, "_sslobj", None), "get_unverified_chain", None))

@@ -5,7 +5,7 @@ The repository holds the connector (`src/`), its image (`containers/`), the Juju
 
 ## Development setup
 
-Ubuntu 24.04 (Python 3.12) or any Linux with Python 3.12 or 3.13:
+Ubuntu 26.04 (Python 3.14) or any Linux with Python 3.12 to 3.14:
 
 ```bash
 git clone https://github.com/kaldrivon/smo-observability-k8s-operator && cd smo-observability-k8s-operator

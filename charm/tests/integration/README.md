@@ -21,7 +21,7 @@ system that speaks the standard interfaces over HTTPS (three network functions, 
 
 ## Run
 
-On Ubuntu 24.04 with Juju 3.6 bootstrapped on MicroK8s (for example `sudo concierge prepare -p microk8s`), plus the
+On Ubuntu 26.04 (or 24.04) with Juju 3.6 bootstrapped on MicroK8s (for example `sudo concierge prepare -p microk8s`), plus the
 `rockcraft` and `charmcraft` snaps:
 
 ```bash

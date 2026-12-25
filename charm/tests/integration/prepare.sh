@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare an Ubuntu 24.04 host that already runs Juju on MicroK8s for the integration tests:
+# Prepare an Ubuntu 26.04 (or 24.04) host that already runs Juju on MicroK8s for the integration tests:
 #   1. build the connector rock (containers/rockcraft.yaml) and import it into MicroK8s as smo-observability:it
 #   2. start the synthetic test management system (tests/serve_mock_smo.py) over HTTPS on this host
 #   3. write the variables the tests read to $OUT/env  (source it, then: cd charm && tox -e integration)

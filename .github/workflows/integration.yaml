@@ -43,7 +43,7 @@ jobs:
     # CI runs only in the public repository (the private source repository has no Actions minutes to spare)
     if: github.repository == 'kaldrivon/smo-observability-k8s-operator'
     name: Integration tests (Juju 3.6, MicroK8s, COS)
-    runs-on: ubuntu-24.04            # the base of the charm and the rock: both are packed on the runner itself
+    runs-on: ubuntu-26.04            # the base of the charm and the rock: both are packed on the runner itself
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5

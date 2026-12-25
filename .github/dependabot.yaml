@@ -46,7 +46,7 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # Plain Dockerfile base image (the rock's base ubuntu@24.04 is updated with rockcraft)
+  # Plain Dockerfile base image (the rock's base ubuntu@26.04 is updated with rockcraft)
   - package-ecosystem: "docker"
     directory: "/containers"
     schedule:

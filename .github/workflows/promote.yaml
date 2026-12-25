@@ -29,7 +29,7 @@ jobs:
   promote:
     # CI runs only in the public repository (the private source repository has no Actions minutes to spare)
     if: github.repository == 'kaldrivon/smo-observability-k8s-operator'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Install charmcraft
         run: sudo snap install charmcraft --classic
