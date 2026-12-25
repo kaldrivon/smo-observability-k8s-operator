@@ -70,7 +70,11 @@ jobs:
       - name: Plain package archive address (the craft tools cannot read the runner's mirror+file list)
         run: |
           sudo sed -i 's|mirror+file:/etc/apt/apt-mirrors.txt|http://azure.archive.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources
-          sudo apt-get update -q
+          # uncompressed package lists: the craft tools' own apt library reads only those
+          echo 'Acquire::GzipIndexes "false"; Acquire::CompressionTypes::Order:: "gz";' | sudo tee /etc/apt/apt.conf.d/99craft-plain-lists
+          apt-config dump | grep -iE "gzipindexes|compressiontypes|lz4|zstd" || true
+          sudo rm -rf /var/lib/apt/lists/* && sudo apt-get update -q
+          ls /var/lib/apt/lists | grep -i "resolute_universe.*Packages" | head -3
 
       - name: Install rockcraft and charmcraft
         run: |
