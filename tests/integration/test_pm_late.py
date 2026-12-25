@@ -98,3 +98,16 @@ async def test_the_exporter_writes_the_period_end_as_sample_time(producer, runti
     got = [(s.value, s.timestamp) for f in text_string_to_metric_families(text) for s in f.samples
            if s.name == "smo_pm_measurement"]
     assert got == [(70.0, P.timestamp())]
+
+
+def test_the_late_window_follows_the_slowest_delivery_interval(runtime_factory):
+    """A daily-reporting NF's value arrives 25 h after its period: kept with a 26 h window, and with a 2 h window
+    not exported but counted (Prometheus would refuse it anyway)."""
+    from smo_observability.collection.pm_xml import PmSample
+    end = datetime.now(timezone.utc) - timedelta(hours=25)
+    sample = PmSample(B + ",ManagedElement=1", "m", "RRU.PrbUsedDl", B + OBJ, 1.0, 86400, end, False)
+    wide = runtime_factory(pm_late_window_s=26 * 3600)
+    assert wide.pm.add([sample], via="file") == 1 and wide.pm.too_late == 0
+    narrow = runtime_factory(pm_late_window_s=7200)
+    assert narrow.pm.add([sample], via="file") == 0 and narrow.pm.too_late == 1
+    assert not any(narrow.pm.queue.values())

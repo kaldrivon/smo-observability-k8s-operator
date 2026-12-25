@@ -124,6 +124,7 @@ Usually two options are enough: `smo-url` and `credentials-secret`.
 - Live notifications, files as soon as ready, streams: `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming`; accept them only from the management system with `callback-allowed-sources`; `rotate-stream-target` replaces the stream address
 - VES events: `ves-enabled`, `ves-user`; key `ves-password` in the secret (VES without credentials only with `ves-allow-unauthenticated`, for a closed lab)
 - Alarms over SNMP (traps and informs from an element manager's FM SNMP northbound interface or a network function, any vendor): `snmp-enabled`, `snmp-v3-user` (keys `snmp-auth-key`, `snmp-priv-key`) or `snmp-allow-v2c` (key `snmp-community`), `snmp-port` (UDP, default 1162), `snmp-mapping` (YAML describing the sender's MIB; empty uses IETF RFC 3877; the `draft-snmp-mapping` action drafts it from the sender's MIB files). Works without `smo-url` too: then the charm is an SNMP alarm receiver only
+- PM that arrives late for its period (network functions that deliver in batches): `pm-late-window` (default `2h`; every N hours needs N hours plus a margin), with the same value in COS Prometheus' `out_of_order_time_window`
 - Fewer series: `measurement-allowlist`, `max-pm-series`, `pm-per-object`, `max-alarm-series`
 - Reach the system through the model's web proxy: `use-juju-proxy=true` (the model's `juju-https-proxy` and `juju-no-proxy`)
 - Active-standby: `ha-mode=kubernetes-lease`, deployed with `--trust`, `juju add-unit`

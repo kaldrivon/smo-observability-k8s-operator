@@ -361,6 +361,14 @@ config:
       type: string
       default: ""
       description: TS 28.312 IntentReport DNs to read, separated by semicolons.
+    pm-late-window:
+      type: string
+      default: 2h
+      description: |
+        How late a PM value may arrive for its period and still be shown at that period, for example 2h or 26h.
+        Set COS's Prometheus to accept samples that old too, with the same value:
+        juju config -m cos prometheus out_of_order_time_window=2h
+        A network function that delivers PM every N hours needs N hours plus a margin (daily: 26h).
     stale-after:
       type: int
       default: 900

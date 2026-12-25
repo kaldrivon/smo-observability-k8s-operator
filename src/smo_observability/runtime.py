@@ -114,7 +114,7 @@ class Runtime:
         self.missing_on_interface: list[tuple] = []       # the same, lasting COVERAGE_GRACE_S or more
         self._mono = time.monotonic
         self._r1_ves_seen: OrderedDict[tuple, None] = OrderedDict()   # VES events already used (one-time answers repeat)
-        self.pm = PmStore(s.cardinality, s.stale_after_s)
+        self.pm = PmStore(s.cardinality, s.stale_after_s, s.pm_late_window_s)
         self.inventory = InventoryStore()
         self.intents: dict[str, IntentStatus] = {}
         self.alarm_count_reported: dict[str, int] = {}

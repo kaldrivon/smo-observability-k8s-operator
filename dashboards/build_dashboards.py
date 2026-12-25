@@ -19,9 +19,10 @@ SEV = [("CRITICAL", "#C4162A"), ("MAJOR", "#FF780A"), ("MINOR", "#F2CC0C"), ("WA
        ("INDETERMINATE", "#8E8E8E")]
 TAGS = ["kaldrivon", "smo-observability", "telecom"]
 UID_PREFIX = "kdv-smo-"
-# PM values carry their period end as sample time: "latest" looks back this far (periods up to an hour, and values
-# a management system sends up to an hour late), and graphs join points up to this gap (ms)
-PM_LATEST = "2h"
+# PM values carry their period end as sample time: "latest" looks back this far (network functions that report daily,
+# and values a management system sends up to a delivery interval late: pm-late-window up to 26h), and graphs join
+# points up to this gap (ms): longer gaps stay visible (daily points are shown as points)
+PM_LATEST = "26h"
 PM_SPAN_MS = 3_700_000
 TITLES = {
     "01": "Network Operations Overview", "02": "Fault Management", "03": "Alarm Analysis and Trends",

@@ -165,6 +165,11 @@ class StateCollector(Collector):
         for kind in ("same_interface", "other_interface"):
             rep.add_metric([src, kind], rt.pm.repeated.get(kind, 0))
         yield rep
+        late = CounterMetricFamily("smo_pm_values_too_late", "PM values whose period ended longer ago than "
+                                   "pm_late_window_s: not exported (Prometheus' out-of-order window would refuse "
+                                   "them)", labels=["source"])
+        late.add_metric([src], rt.pm.too_late)
+        yield late
         pend = GaugeMetricFamily("smo_pm_period_end_timestamp_seconds", "End of the newest granularity period "
                                  "received per managed element", labels=["source", "nf"])
         for nf, t in rt.pm.last_end.items():

@@ -67,12 +67,23 @@ CLUSTER_NO_PROXY = ("localhost", "127.0.0.1", "::1", ".svc", ".cluster.local")
 PIN_KEY = "producer-certificate"  # peer application data: {"url", "sha256", "pem"} (a public certificate)
 
 
+def _duration_s(v: str) -> int:
+    """Seconds of a duration like 2h, 90m, 1h30m (Prometheus style); 0 when it is not one."""
+    v = v.strip()
+    if not re.fullmatch(r"(\d+[hms])+", v):
+        return 0
+    return sum(int(n) * {"h": 3600, "m": 60, "s": 1}[u] for n, u in re.findall(r"(\d+)([hms])", v))
+
+
 def _receiver_problems(c) -> list[str]:
     """What the connector receives: callbacks, streams, VES."""
     out = []
     for opt in ("fault-subscribe", "pm-subscribe", "pm-streaming"):
         if c.get(opt) and not c.get("callback-base-url"):
             out.append(f"{opt} needs callback-base-url")
+    w = _duration_s(str(c.get("pm-late-window", "2h")))
+    if not 300 <= w <= 172800:
+        out.append("pm-late-window is a duration from 5m to 48h, for example 2h or 26h")
     if c.get("ves-enabled") and not c.get("ves-user") and not c.get("ves-allow-unauthenticated"):
         out.append(
             "ves-enabled needs ves-user (password: ves-password in the credentials secret), "
@@ -573,6 +584,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             **({"snmp": self._snmp_config()} if c.get("snmp-enabled") else {}),
             "state_dir": STATE_DIR,
             "stale_after_s": int(c["stale-after"]),
+            "pm_late_window_s": _duration_s(str(c.get("pm-late-window", "2h"))) or 7200,
             "scrape_interval_s": self._scrape_interval(),
             "log_level": str(c["log-level"]),
         }

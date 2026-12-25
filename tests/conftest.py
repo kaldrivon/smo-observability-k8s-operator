@@ -18,7 +18,8 @@ FIX = Path(__file__).parent / "fixtures"
 
 def make_settings(**over) -> Settings:
     os.environ["SMO_TEST_TOKEN"] = "test-token"
-    base = {"source": {"id": "lab", "mns_root": "https://smo.test/3GPPManagement",
+    base = {"pm_late_window_s": 0,           # fixtures carry fixed past dates; the window has its own tests
+            "source": {"id": "lab", "mns_root": "https://smo.test/3GPPManagement",
                        "tmf639_base": "https://smo.test/tmf-api/resourceInventoryManagement/v4",
                        "token_env": "SMO_TEST_TOKEN"}}
     for k, v in over.items():

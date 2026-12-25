@@ -454,6 +454,10 @@ class Settings(Strict):
                                                        "own subscription URL, so an orphan left by a crash is "
                                                        "deleted at the next start). Unset: nothing persisted.")
     stale_after_s: int = Field(900, ge=60, le=86400)
+    pm_late_window_s: int = Field(7200, ge=0, le=172800, description="0: no limit. PM values whose period ended longer ago "
+                                  "than this are not exported (counted in smo_pm_values_too_late): Prometheus "
+                                  "stores them only within its out_of_order_time_window, so set both the same. A "
+                                  "network function that delivers every N hours needs N hours plus a margin.")
     scrape_interval_s: int = Field(60, ge=5, le=600, description="How often Prometheus reads /metrics. PM values "
                                    "that arrive together are exposed one after the other, each for 2.5 scrapes.")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"

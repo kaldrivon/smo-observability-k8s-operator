@@ -24,9 +24,15 @@ PM that arrives late for an earlier period:
   for the same period is new data; files are recognised by their location.
 - Dashboards and the PRB example alert read "latest" with `last_over_time(...[2h])`; graphs draw a point per period
   and join periods up to an hour apart.
-- Lab installer: sets COS Prometheus `out_of_order_time_window` to 2h (`PROM_OOO`) on a new or existing COS when it
-  is lower (the charm's default is 0s, off), keeps a larger value, and says so when the Prometheus charm has no such
-  option.
+- New charm option `pm-late-window` (default `2h`, connector `pm_late_window_s`): values whose period ended longer
+  ago are not exported and are counted in `smo_pm_values_too_late`, since Prometheus would refuse them. A network
+  function that delivers every N hours needs N hours plus a margin (daily: `26h`). Dashboards look back 26 h for
+  "latest" values.
+- Lab installer: sets COS Prometheus `out_of_order_time_window` to `PROM_OOO` (default 2h) on a new or existing COS
+  when it is lower (the Prometheus charm's default is 0s, off), keeps a larger value, sets the connector's
+  `pm-late-window` to the value Prometheus ends up with, and says so when the Prometheus charm has no such option.
+- Checked against Prometheus 2.45: with `out_of_order_time_window: 2h` a value 65 minutes late was stored at its
+  period; without it, the same value was not stored.
 
 Dashboards and inventory:
 - Newly integrated network functions appear with their first alarm: an alarm from an NF the inventory does not know

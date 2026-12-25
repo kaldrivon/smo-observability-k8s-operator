@@ -233,7 +233,7 @@
       },
       "targets": [
         {
-          "expr": "count(last_over_time(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"}[2h]))",
+          "expr": "count(last_over_time(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"}[26h]))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -383,7 +383,7 @@
       },
       "targets": [
         {
-          "expr": "last_over_time(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"}[2h])",
+          "expr": "last_over_time(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"}[26h])",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -448,7 +448,7 @@
           "refId": "A"
         },
         {
-          "expr": "count by (nf) (last_over_time(smo_pm_measurement{source=~\"$source\"}[2h]))",
+          "expr": "count by (nf) (last_over_time(smo_pm_measurement{source=~\"$source\"}[26h]))",
           "legendFormat": "",
           "instant": true,
           "range": false,

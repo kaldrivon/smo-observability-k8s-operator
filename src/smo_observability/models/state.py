@@ -36,13 +36,15 @@ def _relative(obj: str, me: str) -> str:
     return obj
 
 
-REMEMBERED_PERIODS = 64      # per series: periods already received, to spot a value sent again
+REMEMBERED_PERIODS = 2000    # per series at most (5-minute periods over a 7-day window): periods already received
 
 
 class PmStore:
-    def __init__(self, card: CardinalityConfig, max_age_s: int):
+    def __init__(self, card: CardinalityConfig, max_age_s: int, late_window_s: int = 0):
         self.card = card
         self.max_age_s = max_age_s
+        self.late_window_s = late_window_s
+        self.too_late = 0                      # values older than late_window_s: Prometheus would not store them
         self.points: dict[tuple[str, str, str, int], PmPoint] = {}          # newest period of each series
         self.queue: dict[tuple, list[tuple[float, float]]] = {}             # (period end, value) not yet shown
         self.shown: dict[tuple, list] = {}                                  # [period end, value, shown since]
@@ -83,6 +85,9 @@ class PmStore:
                 self.dropped_series += 1
                 continue
             ts = s.end_time.timestamp() if s.end_time else now
+            if self.late_window_s and now - ts > self.late_window_s:
+                self.too_late += 1             # outside Prometheus' out-of-order window: it would drop it
+                continue
             got = self.received.setdefault(key, {})
             if ts in got:
                 vias = got[ts][1]
@@ -91,8 +96,10 @@ class PmStore:
                 self.repeated[kind] = self.repeated.get(kind, 0) + 1
                 continue
             got[ts] = (s.value, {via})
-            if len(got) > REMEMBERED_PERIODS:
-                del got[min(got)]
+            limit = now - self.late_window_s if self.late_window_s else -1e18
+            if len(got) > REMEMBERED_PERIODS or min(got) < limit:
+                for old in [t for t in got if t < limit] or [min(got)]:
+                    del got[old]               # older than the window: such a value is refused above anyway
             q = self.queue.setdefault(key, [])
             q.append((ts, s.value))
             q.sort()

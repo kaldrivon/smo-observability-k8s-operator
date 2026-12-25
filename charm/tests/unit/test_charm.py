@@ -843,3 +843,16 @@ def test_snmp_v2c_is_flagged_in_the_status(tmp_path, monkeypatch):
     )
     out = ctx().run(ctx().on.update_status(), st).unit_status
     assert out.name == "active" and "SNMP v2c on" in out.message, out
+
+
+def test_pm_late_window_rendered_and_checked(tmp_path):
+    """pm-late-window (a Prometheus-style duration) reaches the connector in seconds; a bad value blocks."""
+    s = secret()
+    base = {"smo-url": "https://smo.example:8770", "credentials-secret": s.id}
+    st = testing.State(containers={container(tmp_path)}, secrets={s}, config={**base, "pm-late-window": "26h"})
+    ctx().run(ctx().on.config_changed(), st)
+    cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
+    assert cfg["pm_late_window_s"] == 26 * 3600 and cfg["scrape_interval_s"] == 60
+    st = testing.State(containers={container(tmp_path)}, secrets={s}, config={**base, "pm-late-window": "two hours"})
+    out = ctx().run(ctx().on.config_changed(), st)
+    assert out.unit_status.name == "blocked" and "pm-late-window" in out.unit_status.message
