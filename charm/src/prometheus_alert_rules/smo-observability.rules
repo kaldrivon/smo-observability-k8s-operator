@@ -45,7 +45,8 @@ groups:
           summary: "{{ $labels.nf }}: no new PM period for {{ $value | humanizeDuration }}"
           description: "Example threshold 1 h. Check that the management system still produces PM for this NF (its PerfMetricJob or PM export)."
       - alert: SmoHighPrbUtilisation
-        expr: smo_pm_measurement{measurement=~"RRU.PrbUsedDl|RRU.PrbUsedUl"} > 85
+        # samples carry their period end as time: the newest one within 2 h is the current value
+        expr: last_over_time(smo_pm_measurement{measurement=~"RRU.PrbUsedDl|RRU.PrbUsedUl"}[2h]) > 85
         for: 30m
         labels: {severity: warning, domain: performance}
         annotations:

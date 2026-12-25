@@ -13,6 +13,21 @@ Ubuntu 26.04 LTS:
   each channel).
 - Refreshing a running application from the 24.04-based revisions to this one was not tested.
 
+PM that arrives late for an earlier period:
+- `smo_pm_measurement` samples carry their period's end as timestamp: a value that arrives late (a network function
+  that delivers in batches; MiniSMO 0.7.2 sends such values in a later stream message or an extra file with the
+  original period) lands at its period in Prometheus. Earlier periods are no longer dropped; values that arrive
+  together are exposed one after the other (each for 2.5 scrapes, `scrape_interval_s` from
+  `metrics-scrape-interval`).
+- A value for a period the series already has is stored once and counted in `smo_pm_values_repeated{kind}`:
+  `same_interface` (the producer sent it again) or `other_interface` (file and stream both carry it). A second file
+  for the same period is new data; files are recognised by their location.
+- Dashboards and the PRB example alert read "latest" with `last_over_time(...[2h])`; graphs draw a point per period
+  and join periods up to an hour apart.
+- Lab installer: sets COS Prometheus `out_of_order_time_window` to 2h (`PROM_OOO`) on a new or existing COS when it
+  is lower (the charm's default is 0s, off), keeps a larger value, and says so when the Prometheus charm has no such
+  option.
+
 Dashboards and inventory:
 - Newly integrated network functions appear with their first alarm: an alarm from an NF the inventory does not know
   reads the inventory at once (at most once a minute) instead of waiting for `inventory-interval` (300 s).

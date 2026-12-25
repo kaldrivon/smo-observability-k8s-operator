@@ -258,7 +258,7 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
                 if conn.unknown_stream > before:
                     rt.m.stream_units.labels(src, "unknown_stream").inc(conn.unknown_stream - before)
                 if samples:
-                    rt.pm.add(samples)
+                    rt.pm.add(samples, via="stream")
         except WebSocketDisconnect:
             pass
         finally:
@@ -313,7 +313,7 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
                     # VES names the NF (sourceName); use its inventory DN so files, streams and VES share one `nf`
                     samples = [dataclasses.replace(x, managed_element=dn) for x in samples]
                 if samples:
-                    kept = rt.pm.add(samples)
+                    kept = rt.pm.add(samples, via="ves")
                     rt.events.emit("pm.ves_measurement", source=src, nf=samples[0].managed_element,
                                    samples=len(samples), kept=kept)
                 elif s.ves.accept_fault and (fa := ves.fault_alarm(rt.ves_alarms.source, ev)):

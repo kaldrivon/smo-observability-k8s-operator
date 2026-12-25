@@ -272,7 +272,7 @@
     {
       "type": "timeseries",
       "title": "Selected measurement (telecom)",
-      "description": "Narrow with the NF variable; consider a measurement filter in Explore.",
+      "description": "Narrow with the NF variable; consider a measurement filter in Explore. Points are at each period's end.",
       "id": 4,
       "datasource": {
         "type": "prometheus",
@@ -298,6 +298,10 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "custom": {
+            "lineInterpolation": "stepBefore",
+            "spanNulls": 3700000
+          },
           "noValue": "No data"
         },
         "overrides": []

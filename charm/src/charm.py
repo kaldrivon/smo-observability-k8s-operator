@@ -573,6 +573,7 @@ class SmoObservabilityCharm(ops.CharmBase):
             **({"snmp": self._snmp_config()} if c.get("snmp-enabled") else {}),
             "state_dir": STATE_DIR,
             "stale_after_s": int(c["stale-after"]),
+            "scrape_interval_s": self._scrape_interval(),
             "log_level": str(c["log-level"]),
         }
         return cfg

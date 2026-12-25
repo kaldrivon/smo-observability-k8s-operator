@@ -417,7 +417,7 @@ class Runtime:
                                  via="sftp")
                 self.processed_files[rf.key] = time.time()
                 continue
-            kept = self.pm.add(parsed.samples)
+            kept = self.pm.add(parsed.samples, via="sftp")
             self.m.pm_files.labels(src, "parsed").inc()
             self.events.emit("pm.file_processed", source=src, file=rf.name, samples=len(parsed.samples), kept=kept,
                              sender=parsed.sender, begin=parsed.begin, end=parsed.end, via="sftp")
@@ -470,7 +470,7 @@ class Runtime:
                     try:
                         samples = ves.measurement_samples(ev)
                         if samples:
-                            self.pm.add(samples)
+                            self.pm.add(samples, via="r1")
                         elif (fa := ves.fault_alarm(self.r1_alarms.source, ev)):
                             nt, a = fa
                             ves_faults.append((nt, {"alarmId": a.alarm_id, "notificationType": nt,
@@ -517,7 +517,7 @@ class Runtime:
             try:
                 data = await self._timed(FILE_IF, lambda: self.files.fetch(info))
                 parsed = pm_xml.parse(data)
-                kept = self.pm.add(parsed.samples)
+                kept = self.pm.add(parsed.samples, via="file")
                 self.m.pm_files.labels(src, "parsed").inc()
                 self.events.emit("pm.file_processed", source=src, file=loc.rsplit("/", 1)[-1], samples=len(parsed.samples),
                                  kept=kept, sender=parsed.sender, begin=parsed.begin, end=parsed.end, via=via)

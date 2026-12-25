@@ -43,12 +43,13 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_managed_element_operational_state` | gauge | nf, source | 1 enabled, 0 disabled (absent: unknown) |
 | `smo_notifications_received_total` | counter | interface, result, source | Notifications received, by result (accepted, duplicate, out_of_order, invalid, rejected, too_large) |
 | `smo_pm_files_total` | counter | result, source | PM files handled, by result |
-| `smo_pm_measurement` | gauge | granularity_seconds, measurement, nf, object, source | Value of a standardized measurement for its last granularity period (TS 32.435 / VES); counters are per-period values, not cumulative |
+| `smo_pm_measurement` | gauge | granularity_seconds, measurement, nf, object, source | Value of a standardized measurement for one granularity period (TS 32.435 / VES), at the period's end time (sample timestamp); counters are per-period values, not cumulative |
 | `smo_pm_parse_failures_total` | counter | interface, source | PM documents that could not be parsed |
 | `smo_pm_period_end_timestamp_seconds` | gauge | nf, source | End of the newest granularity period received per managed element |
 | `smo_pm_series` | gauge | source | PM series currently exported |
 | `smo_pm_series_dropped` | gauge | source | Samples refused because max_pm_series was reached (cumulative) |
 | `smo_pm_suspect_values` | gauge | nf, source | Values flagged suspect by the producer (cumulative since start) |
+| `smo_pm_values_repeated_total` | counter | kind, source | PM values received again for a period the series already had, not stored twice: from the same interface (the producer sent it again) or from another one (file and stream both carry it) |
 | `smo_pm_values_unavailable` | gauge | source | Measurement results the producer left empty (cumulative; not exported as zero) |
 | `smo_r1_items_total` | counter | dme_type, kind, source | Items received over O-RAN R1 data requests, by DME type and kind (alarm_record, ves_event, already_seen, unrecognized) |
 | `smo_snmp_notifications_total` | counter | result, source | SNMP notifications received, by result (raised, cleared, heartbeat, unmapped, refused) |

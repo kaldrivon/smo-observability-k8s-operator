@@ -1,5 +1,10 @@
 """In-memory state the exporter reads: PM values, inventory, intents. Bounded by configuration.
 
+PM values are exported at the time of their granularity period (its end), not at arrival time: a value that comes
+late for an earlier period (a network function that delivers in batches) lands at that period in Prometheus. Each
+series shows one value per scrape, so values that arrive together are exposed one after the other, each for a few
+scrapes (`expose_s`), oldest first.
+
 Nothing here is persisted. After a restart the state is rebuilt from the producer (alarm list, inventory reads,
 the PM files still listed in the lookback window).
 """
@@ -31,11 +36,18 @@ def _relative(obj: str, me: str) -> str:
     return obj
 
 
+REMEMBERED_PERIODS = 64      # per series: periods already received, to spot a value sent again
+
+
 class PmStore:
     def __init__(self, card: CardinalityConfig, max_age_s: int):
         self.card = card
         self.max_age_s = max_age_s
-        self.points: dict[tuple[str, str, str, int], PmPoint] = {}
+        self.points: dict[tuple[str, str, str, int], PmPoint] = {}          # newest period of each series
+        self.queue: dict[tuple, list[tuple[float, float]]] = {}             # (period end, value) not yet shown
+        self.shown: dict[tuple, list] = {}                                  # [period end, value, shown since]
+        self.received: dict[tuple, dict[float, tuple[float, set]]] = {}     # period end -> (value, interfaces)
+        self.repeated: dict[str, int] = {}     # "same_interface" / "other_interface" -> values sent again
         self.dropped_series = 0
         self.filtered = 0
         self.unavailable = 0
@@ -48,7 +60,10 @@ class PmStore:
             return True
         return any(name == a or (a.endswith("*") and name.startswith(a[:-1])) for a in al)
 
-    def add(self, samples: list[PmSample]) -> int:
+    def add(self, samples: list[PmSample], via: str = "") -> int:
+        """Store values at their period. A value for a period this series already has is not stored again; it is
+        counted in `repeated`: from the same interface (the producer sent it twice) or from another one (file and
+        stream both carry it)."""
         kept = 0
         now = time.time()
         for s in samples:
@@ -67,9 +82,24 @@ class PmStore:
             if cur is None and len(self.points) >= self.card.max_pm_series:
                 self.dropped_series += 1
                 continue
-            if cur is not None and cur.end_time and s.end_time and s.end_time < cur.end_time:
-                continue                       # an older period than the one we show: ignore
-            self.points[key] = PmPoint(s.value, s.end_time, s.suspect, now)
+            ts = s.end_time.timestamp() if s.end_time else now
+            got = self.received.setdefault(key, {})
+            if ts in got:
+                vias = got[ts][1]
+                kind = "same_interface" if via in vias else "other_interface"
+                vias.add(via)
+                self.repeated[kind] = self.repeated.get(kind, 0) + 1
+                continue
+            got[ts] = (s.value, {via})
+            if len(got) > REMEMBERED_PERIODS:
+                del got[min(got)]
+            q = self.queue.setdefault(key, [])
+            q.append((ts, s.value))
+            q.sort()
+            if cur is None or not (cur.end_time and s.end_time and s.end_time < cur.end_time):
+                self.points[key] = PmPoint(s.value, s.end_time, s.suspect, now)
+            else:
+                cur.seen = now                 # a late value for an earlier period: the series is alive
             if s.end_time and (s.managed_element not in self.last_end or s.end_time > self.last_end[s.managed_element]):
                 self.last_end[s.managed_element] = s.end_time
             if s.suspect:
@@ -77,12 +107,26 @@ class PmStore:
             kept += 1
         return kept
 
+    def exposed(self, now_mono: float, expose_s: float):
+        """(key, value, period end) to export now: each series' oldest value not yet shown long enough. A value
+        stays until it has been shown `expose_s` (a few scrapes) and a later one waits; the newest one stays."""
+        for key in list(self.points):
+            cur = self.shown.get(key)
+            q = self.queue.get(key)
+            if q and (cur is None or now_mono - cur[2] >= expose_s):
+                ts, v = q.pop(0)
+                cur = self.shown[key] = [ts, v, now_mono]
+            if cur is not None:
+                yield key, cur[1], cur[0]
+
     def expire(self) -> int:
         """Remove values not refreshed within max(3 granularity periods, max_age_s)."""
         now = time.time()
         gone = [k for k, p in self.points.items() if now - p.seen > max(3 * k[3], self.max_age_s)]
         for k in gone:
             del self.points[k]
+            for d in (self.queue, self.shown, self.received):
+                d.pop(k, None)
         return len(gone)
 
 

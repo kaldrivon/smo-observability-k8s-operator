@@ -233,7 +233,7 @@
       },
       "targets": [
         {
-          "expr": "count(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"})",
+          "expr": "count(last_over_time(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"}[2h]))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -329,7 +329,7 @@
     {
       "type": "timeseries",
       "title": "Measurement: $measurement",
-      "description": "One line per NF and measured object. Gaps are periods without a value.",
+      "description": "One point per NF, measured object and period, at the period's end (a value that arrived late is shown at its period). The line joins periods; a gap means no value for more than an hour.",
       "id": 5,
       "datasource": {
         "type": "prometheus",
@@ -356,8 +356,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "lineInterpolation": "stepAfter",
-            "spanNulls": false
+            "lineInterpolation": "stepBefore",
+            "spanNulls": 3700000,
+            "showPoints": "always"
           },
           "noValue": "No data"
         },
@@ -382,7 +383,7 @@
       },
       "targets": [
         {
-          "expr": "smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"}",
+          "expr": "last_over_time(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"}[2h])",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -447,7 +448,7 @@
           "refId": "A"
         },
         {
-          "expr": "count by (nf) (smo_pm_measurement{source=~\"$source\"})",
+          "expr": "count by (nf) (last_over_time(smo_pm_measurement{source=~\"$source\"}[2h]))",
           "legendFormat": "",
           "instant": true,
           "range": false,

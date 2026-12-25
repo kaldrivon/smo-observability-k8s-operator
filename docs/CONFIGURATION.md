@@ -173,6 +173,7 @@ source cannot be read again after a restart.
 | `server.tls_port` | 8443 | HTTPS: callbacks (only with a certificate) |
 | `server.tls_cert_file`, `server.tls_key_file` | — | Without them callbacks are plain HTTP on `port` (lab only; warning event) |
 | `server.max_body_bytes` | 2 MB | Callback body limit |
+| `scrape_interval_s` [metrics-scrape-interval] | 60 | How often Prometheus reads `/metrics`. PM values that arrive together are exposed one after the other, each for 2.5 scrapes, so every period reaches Prometheus |
 | `server.callback_allowed_sources` [callback-allowed-sources] | [] | Addresses or networks that may send notifications, streams and VES events (others: 403, `callback.sender_refused` event). Empty: any sender that knows the callback secret or the VES credentials. Behind a NodePort, the Service needs `externalTrafficPolicy: Local` so the sender's address is kept |
 | `coordination.mode` [ha-mode] | `single` | `kubernetes-lease` for active-standby |
 | `coordination.lease_name`, `namespace`, `lease_duration_s` | `smo-observability`, pod namespace, 15 | |

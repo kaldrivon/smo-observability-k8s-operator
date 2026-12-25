@@ -19,6 +19,10 @@ SEV = [("CRITICAL", "#C4162A"), ("MAJOR", "#FF780A"), ("MINOR", "#F2CC0C"), ("WA
        ("INDETERMINATE", "#8E8E8E")]
 TAGS = ["kaldrivon", "smo-observability", "telecom"]
 UID_PREFIX = "kdv-smo-"
+# PM values carry their period end as sample time: "latest" looks back this far (periods up to an hour, and values
+# a management system sends up to an hour late), and graphs join points up to this gap (ms)
+PM_LATEST = "2h"
+PM_SPAN_MS = 3_700_000
 TITLES = {
     "01": "Network Operations Overview", "02": "Fault Management", "03": "Alarm Analysis and Trends",
     "04": "Performance", "06": "Network Function Inventory", "08": "Geographic Network Overview", "15": "Intent-Based Service Assurance",
@@ -428,7 +432,7 @@ def performance() -> D:
           "producer used those. Empty results are not shown as zero.",
           DS_VARS + [SOURCE, pm_nf, meas, obj])
     freshness_panel(d, "Newest PM period", "smo_pm_period_end_timestamp_seconds", w=8, extra=',nf=~"$nf"')
-    d.panel("stat", "PM series", [inst_series('count(smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"})')],
+    d.panel("stat", "PM series", [inst_series('count(last_over_time(smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}[{PM_LATEST}]))'.replace("{PM_LATEST}", PM_LATEST))],
             w=8, h=4, thresholds=[{"color": "blue", "value": None}], field_extra={"noValue": "0"},
             description="Measurement series in the selection above. All of them together are bounded by max-pm-series.")
     d.panel("stat", "Suspect values", [q('sum(smo_pm_suspect_values{source=~"$source",nf=~"$nf"})')], w=8, h=4,
@@ -436,15 +440,16 @@ def performance() -> D:
             description="Values the producer flagged <suspect>true</suspect> since the connector started.")
     d.panel("timeseries", "Measurement: $measurement", [q('smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}',
                                             "{{nf}} {{object}}")], w=24, h=10,
-            field_extra={"custom": {"lineInterpolation": "stepAfter", "spanNulls": False}},
-            description="One line per NF and measured object. Gaps are periods without a value.")
-    d.panel("table", "Latest values", [inst('smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}')],
+            field_extra={"custom": {"lineInterpolation": "stepBefore", "spanNulls": PM_SPAN_MS, "showPoints": "always"}},
+            description="One point per NF, measured object and period, at the period's end (a value that arrived "
+            "late is shown at its period). The line joins periods; a gap means no value for more than an hour.")
+    d.panel("table", "Latest values", [inst('last_over_time(smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}[' + PM_LATEST + '])')],
             w=24, h=9, transformations=[{"id": "organize", "options": {"excludeByName": {"Time": True, "__name__": True, "job": True,
                                                                                         "instance": True, "juju_charm": True,
                                                                                         "juju_model_uuid": True, "juju_unit": True}}}])
     d.panel("table", "Measurements per network function", [
         inst('time() - max by (nf) (smo_pm_period_end_timestamp_seconds{source=~"$source"})'),
-        inst('count by (nf) (smo_pm_measurement{source=~"$source"})')],
+        inst('count by (nf) (last_over_time(smo_pm_measurement{source=~"$source"}[' + PM_LATEST + ']))')],
         w=24, h=8, description="Every network function that reports measurements, with the age of its newest "
         "period. A network function that is missing here sends no measurements to the connector: check that a "
         "measurement job on the management system covers it.",
@@ -651,7 +656,9 @@ def cross_domain() -> D:
                                                               '* on(instance) group_left(nodename) node_uname_info{nodename=~"$node"})', "{{nodename}}")],
             w=12, h=7, unit="percentunit", description="Requires node-exporter metrics in the same Prometheus.")
     d.panel("timeseries", "Selected measurement (telecom)", [q('smo_pm_measurement{source=~"$source",nf=~"$nf"}', "{{nf}} {{measurement}} {{object}}")],
-            w=12, h=7, description="Narrow with the NF variable; consider a measurement filter in Explore.")
+            w=12, h=7, field_extra={"custom": {"lineInterpolation": "stepBefore", "spanNulls": PM_SPAN_MS}},
+            description="Narrow with the NF variable; consider a measurement filter in Explore. Points are at each "
+            "period's end.")
     d.panel("timeseries", "Node memory available (infrastructure)", [q('node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes '
                                                                       '* on(instance) group_left(nodename) node_uname_info{nodename=~"$node"}', "{{nodename}}")],
             w=12, h=7, unit="percentunit")

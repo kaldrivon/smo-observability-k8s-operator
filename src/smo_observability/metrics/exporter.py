@@ -11,7 +11,7 @@ import time
 from typing import TYPE_CHECKING, Iterable
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, Info, disable_created_metrics
-from prometheus_client.core import GaugeMetricFamily
+from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 from prometheus_client.registry import Collector
 
 from .. import __version__
@@ -152,12 +152,19 @@ class StateCollector(Collector):
         yield reported
 
         # ---- performance
-        pm = GaugeMetricFamily("smo_pm_measurement", "Value of a standardized measurement for its last granularity "
-                               "period (TS 32.435 / VES); counters are per-period values, not cumulative",
+        pm = GaugeMetricFamily("smo_pm_measurement", "Value of a standardized measurement for one granularity "
+                               "period (TS 32.435 / VES), at the period's end time (sample timestamp); counters are "
+                               "per-period values, not cumulative",
                                labels=["source", "nf", "measurement", "object", "granularity_seconds"])
-        for (nf, meas, obj, gran), p in rt.pm.points.items():
-            pm.add_metric([src, nf, meas, obj, str(gran)], p.value)
+        for (nf, meas, obj, gran), v, ts in rt.pm.exposed(time.monotonic(), 2.5 * rt.settings.scrape_interval_s):
+            pm.add_metric([src, nf, meas, obj, str(gran)], v, timestamp=ts)
         yield pm
+        rep = CounterMetricFamily("smo_pm_values_repeated", "PM values received again for a period the series "
+                                  "already had, not stored twice: from the same interface (the producer sent it "
+                                  "again) or from another one (file and stream both carry it)", labels=["source", "kind"])
+        for kind in ("same_interface", "other_interface"):
+            rep.add_metric([src, kind], rt.pm.repeated.get(kind, 0))
+        yield rep
         pend = GaugeMetricFamily("smo_pm_period_end_timestamp_seconds", "End of the newest granularity period "
                                  "received per managed element", labels=["source", "nf"])
         for nf, t in rt.pm.last_end.items():

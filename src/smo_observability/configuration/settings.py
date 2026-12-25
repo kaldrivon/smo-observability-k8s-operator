@@ -454,6 +454,8 @@ class Settings(Strict):
                                                        "own subscription URL, so an orphan left by a crash is "
                                                        "deleted at the next start). Unset: nothing persisted.")
     stale_after_s: int = Field(900, ge=60, le=86400)
+    scrape_interval_s: int = Field(60, ge=5, le=600, description="How often Prometheus reads /metrics. PM values "
+                                   "that arrive together are exposed one after the other, each for 2.5 scrapes.")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     @model_validator(mode="after")

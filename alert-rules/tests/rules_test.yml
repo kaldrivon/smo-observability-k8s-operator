@@ -48,3 +48,20 @@ tests:
             exp_annotations:
               summary: "lab: 3gpp-fault-mns not reachable from the connector"
               description: "Data from this interface is going stale. Not necessarily an SMO failure (network, TLS, token)."
+
+  - name: PRB rule works on PM values stored at their period end (one sample per 15-minute period)
+    interval: 15m
+    input_series:
+      - series: 'smo_pm_measurement{measurement="RRU.PrbUsedDl",nf="SYN-DU-1",object="NRCellDU=1",source="lab",granularity_seconds="900"}'
+        values: '90 90 90 90'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SmoHighPrbUtilisation
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: SmoHighPrbUtilisation
+        exp_alerts:
+          - exp_labels: {severity: warning, domain: performance, measurement: RRU.PrbUsedDl, nf: SYN-DU-1, object: NRCellDU=1, source: lab, granularity_seconds: "900"}
+            exp_annotations:
+              summary: "SYN-DU-1 NRCellDU=1 RRU.PrbUsedDl = 90"
+              description: "Example rule for producers that report TS 28.552 PRB usage. The measurement must be a percentage in your network for the 85 threshold to make sense; adapt or drop the rule otherwise. No series: no alert."
