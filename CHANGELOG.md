@@ -13,6 +13,11 @@ Ubuntu 26.04 LTS:
   each channel).
 - Refreshing a running application from the 24.04-based revisions to this one was not tested.
 
+Charmhub page:
+- The charm README is laid out in lists, which Charmhub shows at full width (it narrows plain paragraphs), and the
+  interface list includes SNMP. The note on the earlier charm name is no longer on the page.
+- The charm description names every standard interface, SNMP and O-RAN R1 included.
+
 ## 0.2.3 — built as revision 31 (image 28), on edge
 
 Security hardening after a red-team review (each attack has a test):

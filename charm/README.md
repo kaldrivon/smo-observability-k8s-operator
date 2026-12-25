@@ -1,20 +1,18 @@
 # Kaldrivon SMO Observability Connector charm
 
-`smo-observability-k8s` is a Juju Kubernetes charm that connects a telecom management system (an SMO, OSS
-or network management system) to the [Canonical Observability Stack](https://documentation.ubuntu.com/observability/)
-(COS). It reads alarms, performance measurements, inventory and intent reports through published standard
-interfaces and gives them to COS: metrics to Prometheus, events and logs to Loki, dashboards to Grafana.
+`smo-observability-k8s` brings a telecom management system's data into the
+[Canonical Observability Stack](https://documentation.ubuntu.com/observability/) (COS).
 
-It is for operators who run COS and want the fault and performance data of their network functions, from any
-network domain and any vendor, next to the rest of their infrastructure, without vendor-specific integrations.
+- **What it reads:** alarms, performance measurements, inventory and intent reports from an SMO, OSS, element manager or network management system, through published standard interfaces only.
+- **Where the data goes:** metrics to Prometheus, events and logs to Loki, ready-made dashboards to Grafana.
+- **Who it is for:** operators who run COS and want the fault and performance data of their network functions, from any network domain and any vendor, next to the rest of their infrastructure, without vendor-specific integrations.
+- **Read-only by design:** it never acknowledges or clears alarms, never changes configuration and never creates measurement jobs. It verifies TLS on every connection and keeps its credentials in a Juju secret.
 
-**Read-only by design.** The connector never acknowledges or clears alarms, never changes configuration and never
-creates measurement jobs. It verifies TLS on every connection, and keeps its credentials in a Juju secret.
+Standard interfaces:
 
-- 3GPP TS 28.532 Fault Supervision MnS, the TS 28.111 alarm list (3GPP Release 18 onwards, O-RAN R1 fault
-  management), or TM Forum TMF642: alarms (list, counts, optional notifications)
-- 3GPP TS 28.532 file data reporting MnS + TS 32.435 files, TS 32.435 files from an SFTP directory; TS 28.532
-  streaming: performance measurements
+- 3GPP TS 28.532 Fault Supervision MnS, the TS 28.111 alarm list (3GPP Release 18 onwards, O-RAN R1 fault management), or TM Forum TMF642: alarms (list, counts, optional notifications)
+- SNMP v3 (v2c optional) traps and informs from an element manager's FM northbound interface or a network function: alarms (IETF RFC 3877, or a mapping of the sender's MIB)
+- 3GPP TS 28.532 file data reporting MnS + TS 32.435 files, TS 32.435 files from an SFTP directory; TS 28.532 streaming: performance measurements
 - O-RAN R1 data management and exposure (optional): alarm records and VES events in R1 data
 - TM Forum TMF639, 3GPP TS 28.532 Provisioning MnS (read only): network function inventory and locations
 - 3GPP TS 28.312 intent reports: intent fulfilment
@@ -22,10 +20,9 @@ creates measurement jobs. It verifies TLS on every connection, and keeps its cre
 
 ## Requirements
 
-- Juju 3.4 or later (3.6 LTS recommended) on a Kubernetes cloud, e.g. Canonical Kubernetes or MicroK8s, amd64.
+- Juju 3.6 LTS or later on a Kubernetes cloud, e.g. Canonical Kubernetes or MicroK8s, amd64. The charm runs on the `ubuntu@26.04` base.
 - COS or COS Lite (Prometheus, Grafana, Loki), in the same model or offered across models.
-- A management system that offers at least one of the interfaces above over HTTPS, and an API token for it (read
-  rights are enough; subscription rights only for live notifications).
+- A management system that offers at least one of the interfaces above, and an API token for it (read rights are enough; subscription rights only for live notifications). SNMP alone needs no token.
 
 ## Deploy
 
@@ -44,16 +41,14 @@ juju run smo-observability-k8s/leader trust-producer-certificate
 juju run smo-observability-k8s/leader trust-producer-certificate fingerprint=<sha256-fingerprint>
 ```
 
-The unit becomes `active` with `N interface(s) available`. `--trust` is needed only for active-standby with several
-units (`ha-mode=kubernetes-lease`).
-
-Then connect it to COS (next section).
+- The unit becomes `active` with `N interface(s) available`.
+- `--trust` is needed only for active-standby with several units (`ha-mode=kubernetes-lease`).
+- Then connect it to COS (Integrations, below).
 
 ## Try it without a management system
 
-The integration tests use a small synthetic test management system (three network functions, two alarms, one
-measurement file; all synthetic). The same steps give you a working demonstration on any Ubuntu 26.04 LTS or 24.04 machine with
-Juju on MicroK8s:
+- What it is: the small synthetic test management system of the integration tests (three network functions, two alarms, one measurement file; all synthetic).
+- Where: any Ubuntu 26.04 LTS or 24.04 machine with Juju on MicroK8s.
 
 ```bash
 git clone https://github.com/kaldrivon/smo-observability-k8s-operator && cd smo-observability-k8s-operator
@@ -75,13 +70,13 @@ juju integrate smo-observability-k8s:grafana-dashboard grafana
 juju run grafana/0 get-admin-password                  # then open the URL it prints
 ```
 
-Dashboard *01 Network Operations Overview* shows the two synthetic alarms (one critical, one major), *06 Network
-Function Inventory* the three network functions, and *08 Geographic Network Overview* their positions.
+- *01 Network Operations Overview*: the two synthetic alarms (one critical, one major)
+- *06 Network Function Inventory*: the three network functions
+- *08 Geographic Network Overview*: their positions
 
 ## Integrations
 
-Every endpoint is optional: the charm reaches `active` without any of them and keeps collecting when one is
-removed.
+Every endpoint is optional: the charm reaches `active` without any of them, and keeps collecting when one is removed.
 
 - `metrics-endpoint` (provides). Interface: `prometheus_scrape`. Integrate with: `prometheus-k8s`. Prometheus scrapes port 8080 `/metrics` on every unit and receives the charm's alert rules (critical alarms, alarm storms, interface down, stale data and more).
 - `grafana-dashboard` (provides). Interface: `grafana_dashboard`. Integrate with: `grafana-k8s`. Nine dashboards appear in Grafana (a tenth with `cross-domain-dashboard=true`)
@@ -111,41 +106,35 @@ juju integrate smo-observability-k8s admin/cos.grafana-dashboards
 juju integrate smo-observability-k8s admin/cos.loki-logging
 ```
 
-If the CA arrives after log forwarding started, the charm restarts the workload container once (Pebble reads its
-trusted certificates only at its first connection). Relation details for charm authors:
-[CHARM-INTEGRATION](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/CHARM-INTEGRATION.md).
+- If the CA arrives after log forwarding started, the charm restarts the workload container once (Pebble reads its trusted certificates only at its first connection).
+- Relation details for charm authors: [CHARM-INTEGRATION](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/CHARM-INTEGRATION.md).
 
 ## Configuration
 
-Usually two options are enough: `smo-url` and `credentials-secret`. `juju config smo-observability-k8s`
-lists all of them with descriptions; [CONFIGURATION](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/CONFIGURATION.md) maps them to the connector's settings.
+Usually two options are enough: `smo-url` and `credentials-secret`.
+
+- `juju config smo-observability-k8s` lists all options with descriptions; [CONFIGURATION](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/CONFIGURATION.md) maps them to the connector's settings.
 
 - The system publishes an interface somewhere other than the standard location: `mns-root`, `tmf639-base`, `tmf642-base`, `mns-version`, `fault-mns-name`
 - Force one alarm standard: `fault-interface` (`auto`, `3gpp-fault-mns`, `3gpp-alarm-list`, `tmf642-alarm-management`)
 - Alarms from a TS 28.111 alarm list (3GPP Release 18 onwards, O-RAN R1): `alarm-list-dn`, e.g. `SubNetwork=1`
-- Measurement files the system exports to an SFTP server: `pm-sftp-host`, `pm-sftp-user`, `pm-sftp-host-key`,
-  `pm-sftp-directory`; key `sftp-password` or `sftp-private-key` in the secret. Read only
-- O-RAN R1 data: `r1-dme-types` (and `r1-api-root` when it is not `smo-url`); `show-standards-coverage` lists the
-  types the system offers
+- Measurement files the system exports to an SFTP server: `pm-sftp-host`, `pm-sftp-user`, `pm-sftp-host-key`, `pm-sftp-directory`; key `sftp-password` or `sftp-private-key` in the secret. Read only
+- O-RAN R1 data: `r1-dme-types` (and `r1-api-root` when it is not `smo-url`); `show-standards-coverage` lists the types the system offers
 - OAuth 2.0 instead of a static token: `oauth2-token-url`, `oauth2-client-id`, `oauth2-scope`, `oauth2-auth-method`; key `client-secret` in the secret
 - Live notifications, files as soon as ready, streams: `certificates` relation, `callback-base-url`, then `fault-subscribe`, `pm-subscribe`, `pm-streaming`; accept them only from the management system with `callback-allowed-sources`; `rotate-stream-target` replaces the stream address
 - VES events: `ves-enabled`, `ves-user`; key `ves-password` in the secret (VES without credentials only with `ves-allow-unauthenticated`, for a closed lab)
-- Alarms over SNMP (traps and informs from an element manager's FM SNMP northbound interface or a network
-  function, any vendor): `snmp-enabled`, `snmp-v3-user` (keys `snmp-auth-key`, `snmp-priv-key`) or `snmp-allow-v2c`
-  (key `snmp-community`), `snmp-port` (UDP, default 1162), `snmp-mapping` (YAML describing the sender's MIB; empty
-  uses IETF RFC 3877; the `draft-snmp-mapping` action drafts it from the sender's MIB files). Works without
-  `smo-url` too: then the charm is an SNMP alarm receiver only
+- Alarms over SNMP (traps and informs from an element manager's FM SNMP northbound interface or a network function, any vendor): `snmp-enabled`, `snmp-v3-user` (keys `snmp-auth-key`, `snmp-priv-key`) or `snmp-allow-v2c` (key `snmp-community`), `snmp-port` (UDP, default 1162), `snmp-mapping` (YAML describing the sender's MIB; empty uses IETF RFC 3877; the `draft-snmp-mapping` action drafts it from the sender's MIB files). Works without `smo-url` too: then the charm is an SNMP alarm receiver only
 - Fewer series: `measurement-allowlist`, `max-pm-series`, `pm-per-object`, `max-alarm-series`
 - Reach the system through the model's web proxy: `use-juju-proxy=true` (the model's `juju-https-proxy` and `juju-no-proxy`)
 - Active-standby: `ha-mode=kubernetes-lease`, deployed with `--trust`, `juju add-unit`
 
-Juju's own model settings (logging of the charm itself, proxies for downloads) stay in `juju model-config`; the
-charm has no options that duplicate them. `log-level` sets the connector's log level, not the charm's.
+- Juju's own model settings (logging of the charm itself, proxies for downloads) stay in `juju model-config`; the charm has no options that duplicate them.
+- `log-level` sets the connector's log level, not the charm's.
 
 ## Actions
 
-All are read-only toward the management system. `trust-producer-certificate` and `forget-producer-certificate`
-change only the connector's own trust store.
+All are read-only toward the management system.
+
 
 - `check-connectivity`: whether each configured interface is reachable, authorised and offered
 - `discover-capabilities`: which standard interfaces the system offers
@@ -156,9 +145,10 @@ change only the connector's own trust store.
 - `reconcile-alarms`: re-reads the full alarm list now
 - `show-standards-coverage`: the standard behind each interface and its status
 - `show-stream-target`: the value for a PerfMetricJob's `streamTarget`
+- `rotate-stream-target`: a new stream address; the old one is refused at once
 - `diagnostic-report`: configuration (without secrets), capabilities and counters, for support
 - `trust-producer-certificate` [`fingerprint`]: the system's certificate; with `fingerprint`, trusts it
-- `forget-producer-certificate`: removes the trusted certificate
+- `forget-producer-certificate`: removes the trusted certificate (this and the one above change only the connector's own trust store)
 
 ## Status
 
@@ -185,53 +175,29 @@ juju refresh smo-observability-k8s --channel=latest/stable         # charm and i
 juju refresh smo-observability-k8s --revision=<previous> --resource connector-image=<previous resource revision>
 ```
 
-Each charm revision is released with one image revision, so a refresh never pulls an untested image, and nothing
-upgrades by itself. The connector keeps no state that a new version must migrate. During the restart (a few
-seconds) collection pauses; the next alarm-list read catches up on anything missed.
-
-### Installations from before the rename
-
-Until 2026-12-16 the charm was published as `kaldrivon-smo-observability-k8s`. It is the same charm under a new name
-(Charmhub charm names may not contain the publisher). Move an existing application to it in place, without
-redeploying or losing relations, secrets or the trusted certificate:
-
-```bash
-juju refresh kaldrivon-smo-observability-k8s --switch smo-observability-k8s --channel=latest/stable
-```
-
-The application keeps its name (`kaldrivon-smo-observability-k8s`), so use that name in `juju config`, `juju run`
-and `juju integrate`.
+- Each charm revision is released with one image revision, so a refresh never pulls an untested image, and nothing upgrades by itself.
+- The connector keeps no state that a new version must migrate.
+- During the restart (a few seconds) collection pauses; the next alarm-list read catches up on anything missed.
 
 ## Charm or standalone
 
-The connector also runs without Juju (container or Python package) with a YAML configuration
-([INSTALLATION](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/INSTALLATION.md)). The charm adds: configuration from `juju config`, the token in a Juju
-secret, certificates from a TLS provider, Prometheus, Grafana and Loki through COS relations, the
-`trust-producer-certificate` workflow, actions, and active-standby with a Kubernetes lease. Standalone you wire
-those yourself.
+- Standalone: the connector also runs without Juju (container or Python package) with a YAML configuration ([INSTALLATION](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/INSTALLATION.md)); you wire the rest yourself.
+- The charm adds: configuration from `juju config`, the token in a Juju secret, certificates from a TLS provider, Prometheus, Grafana and Loki through COS relations, the `trust-producer-certificate` workflow, actions, and active-standby with a Kubernetes lease.
 
 ## Limitations
 
 - amd64 only.
 - Read-only: no alarm acknowledgement or configuration from Grafana.
-- O-RAN R1 standardizes how data is found and delivered, not the format of each data type: R1 items that are not
-  TS 28.111 alarm records or VES 7.x events are counted, not used.
+- O-RAN R1 standardizes how data is found and delivered, not the format of each data type: R1 items that are not TS 28.111 alarm records or VES 7.x events are counted, not used.
 - The TS 28.111 alarm list is polled (no notifications).
-- SNMP: notifications only. Alarms raised before the connector first listened are not known until the sender
-  repeats them (resynchronisation over SNMP GET is not implemented); the active set is kept across restarts.
-  Notifications the mapping does not cover are counted and logged, not guessed.
-- Live notifications need the management system to reach the connector's port 8443 (`callback-base-url`); without
-  them alarms are still read every `fault-poll-interval` seconds.
-- Some dashboards need data the management system may not offer (coordinates for the map, intent reports,
-  measurement jobs for performance panels); those panels stay empty rather than showing invented values.
-- Tested with Juju 3.6 on MicroK8s and Canonical Kubernetes; the integration tests use a synthetic test management
-  system; the maintainers also test each release against a real one.
+- SNMP: notifications only. Alarms raised before the connector first listened are not known until the sender repeats them (resynchronisation over SNMP GET is not implemented); the active set is kept across restarts. Notifications the mapping does not cover are counted and logged, not guessed.
+- Live notifications need the management system to reach the connector's port 8443 (`callback-base-url`); without them alarms are still read every `fault-poll-interval` seconds.
+- Some dashboards need data the management system may not offer (coordinates for the map, intent reports, measurement jobs for performance panels); those panels stay empty rather than showing invented values.
+- Tested with Juju 3.6 on MicroK8s and Canonical Kubernetes; the integration tests use a synthetic test management system; the maintainers also test each release against a real one.
 
 ## More
 
 - Project, issues and source: <https://github.com/kaldrivon/smo-observability-k8s-operator>
 - Security reports: [SECURITY.md](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/charm/SECURITY.md) · Contributing: [CONTRIBUTING.md](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/charm/CONTRIBUTING.md)
 - Juju: <https://documentation.ubuntu.com/juju/> · COS: <https://documentation.ubuntu.com/observability/>
-- Standards: 3GPP TS 28.532, TS 32.435, TS 28.622, TS 28.312 (<https://www.3gpp.org/specifications>), TM Forum
-  Open APIs TMF639 and TMF642 (<https://www.tmforum.org/oda/open-apis/>), ONAP VES
-  (<https://docs.onap.org/projects/onap-vnfrqts-requirements/>)
+- Standards: 3GPP TS 28.532, TS 32.435, TS 28.622, TS 28.312 (<https://www.3gpp.org/specifications>), TM Forum Open APIs TMF639 and TMF642 (<https://www.tmforum.org/oda/open-apis/>), ONAP VES (<https://docs.onap.org/projects/onap-vnfrqts-requirements/>)

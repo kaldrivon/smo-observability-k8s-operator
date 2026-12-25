@@ -3,11 +3,13 @@ type: charm
 title: Kaldrivon SMO Observability Connector
 summary: Standards-based telecom observability for the Canonical Observability Stack.
 description: |
-  Reads fault, performance, inventory and intent information from an SMO, OSS or network management system
-  through published standardized interfaces (3GPP TS 28.532 Fault Supervision / Provisioning / file data reporting
-  MnS, TS 32.435 measurement files, TS 28.312 intent reports, TM Forum TMF639, ONAP VES) and exposes it to the
-  Canonical Observability Stack: metrics to Prometheus, events to Loki, dashboards to Grafana.
-  Read-only toward the managed network: it never acknowledges or clears alarms or changes configuration.
+  Brings fault, performance, inventory and intent data from an SMO, OSS, element manager or network management
+  system into the Canonical Observability Stack, through published standard interfaces only: 3GPP TS 28.532
+  Fault Supervision, Provisioning, file data reporting and streaming MnS, the TS 28.111 alarm list, TS 32.435
+  measurement files (also over SFTP), TS 28.312 intent reports, O-RAN R1 data management and exposure,
+  TM Forum TMF639 and TMF642, ONAP VES 7.x and SNMP alarm notifications. Metrics go to Prometheus, events and logs
+  to Loki, dashboards to Grafana. Any network domain, any vendor. Read-only: it never acknowledges or clears
+  alarms or changes configuration.
 links:
   # All links point to the public repository. They reach Charmhub with the next uploaded revision.
   documentation: https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/charm/README.md
