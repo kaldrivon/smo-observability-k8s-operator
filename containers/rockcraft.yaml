@@ -24,7 +24,9 @@ parts:
     source: ..
     source-type: local
     python-requirements: [requirements.lock]      # exact pins with sha256 hashes: pip checks them
-    stage-packages: [python3-venv, ca-certificates]
+    # python3 (main): the venv made at build time needs only the interpreter and its standard library at run time;
+    # python3-venv (universe on 26.04) was not found by the stage-package step on the 26.04 runner.
+    stage-packages: [python3, ca-certificates]
     override-build: |
       craftctl default
       # When the interpreter's build path is longer than the kernel's 127-character #! limit (a CI checkout of
