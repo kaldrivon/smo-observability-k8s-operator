@@ -67,6 +67,11 @@ jobs:
           python3 charm/sync_assets.py --check
           (cd charm && uv run --frozen --only-group ci tox -e lint,unit)
 
+      - name: Plain package archive address (the craft tools cannot read the runner's mirror+file list)
+        run: |
+          sudo sed -i 's|mirror+file:/etc/apt/apt-mirrors.txt|http://azure.archive.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update -q
+
       - name: Install rockcraft and charmcraft
         run: |
           sudo snap install rockcraft --classic

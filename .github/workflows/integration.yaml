@@ -54,6 +54,11 @@ jobs:
         with:
           enable-cache: false        # nothing stored on GitHub (storage quota)
 
+      - name: Plain package archive address (the craft tools cannot read the runner's mirror+file list)
+        run: |
+          sudo sed -i 's|mirror+file:/etc/apt/apt-mirrors.txt|http://azure.archive.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update -q
+
       - name: Juju on MicroK8s (Concierge)
         run: |
           sudo snap install --classic concierge
