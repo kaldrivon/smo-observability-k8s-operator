@@ -285,6 +285,10 @@ class Runtime:
             self.m.interface_configured.labels(self.settings.source.id, k).set(0 if c.status == "not_configured" else 1)
             if c.status in TRANSIENT | {"tls_error", "unauthorized"}:
                 self.m.interface_up.labels(self.settings.source.id, k).set(0)     # discovery could not reach it
+            elif c.status == "supported" and c.url and k not in self.failures:
+                # the probe answered: reachable now. Without this an interface the connector does not collect
+                # from (TMF642 while the Fault MnS is the alarm interface) kept the 0 of an earlier failed probe
+                self.m.interface_up.labels(self.settings.source.id, k).set(1)
             if prev is None or prev.status != c.status:
                 self.events.emit("capability.discovered", source=self.settings.source.id, interface=k,
                                  standard=c.standard, status=c.status, detail=c.detail)

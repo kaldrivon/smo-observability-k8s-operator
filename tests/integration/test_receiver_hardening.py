@@ -110,3 +110,16 @@ async def test_an_alarm_from_an_unknown_network_function_reads_the_inventory_ear
     rt._wake_inventory_for("SubNetwork=NEW,ManagedElement=another-one")       # within the minute: waits
     assert not rt._inventory_now.is_set()
     await rt.client.aclose()
+
+
+async def test_an_offered_interface_the_connector_does_not_collect_from_recovers_its_reachability(runtime_factory):
+    """TMF642 is offered but the Fault MnS is the alarm interface: after one failed probe it showed NO for good
+    (nothing collects from it to set it back). The next probe that answers sets it reachable."""
+    from tests.integration.test_runtime_mock_producer import samples
+    rt = runtime_factory(source={"tmf642_base": "https://smo.test/tmf-api/alarm/v4"})
+    rt.m.interface_up.labels("lab", "tmf642-alarm-management").set(0)        # an earlier probe failed
+    caps = await rt.rediscover()
+    assert caps["tmf642-alarm-management"].status == "supported"
+    up = {l["interface"]: v for l, v in samples(rt, "smo_interface_up")}
+    assert up["tmf642-alarm-management"] == 1
+    await rt.client.aclose()

@@ -46,6 +46,9 @@ Dashboards and inventory:
 - Measurement files whose `managedElement localDn` stops at the MeContext while `measObjLdn` continues with the
   ManagedElement now name the network function with that ManagedElement, as streams and alarms do. The same
   network function appeared twice in dashboard 04 (once from files, once from the stream).
+- Dashboard 20: an offered interface the connector does not collect from (TMF642 while the Fault MnS is the alarm
+  interface) stayed "Reachable: NO" after a single failed probe, because nothing set it back. A probe that answers
+  now sets it reachable.
 - Tiles with no value showed nothing: their "No data" / "none configured" text was drawn transparent. Now grey.
 
 Charmhub page:
