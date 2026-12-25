@@ -73,7 +73,8 @@ class D:
             # first real colour starts at any number.
             steps = (defaults.get("thresholds") or {}).get("steps") or [{"color": "green", "value": None}]
             if steps[0]["value"] is None:
-                steps = [{"color": "transparent", "value": None}, {**steps[0], "value": -1e300}] + steps[1:]
+                # grey, not transparent: a transparent base made "No data" / "none configured" invisible
+                steps = [{"color": "#8e8e8e", "value": None}, {**steps[0], "value": -1e300}] + steps[1:]
             defaults["thresholds"] = {"mode": "absolute", "steps": steps}
             defaults.setdefault("color", {"mode": "thresholds"})
             # A tile shows the value now. A range query would let Grafana show the last value of a series that has
@@ -127,6 +128,11 @@ SEV_VAR = {"name": "severity", "label": "Severity", "type": "custom", "multi": T
 def sev_overrides(field_by="severity"):
     return [{"matcher": {"id": "byName", "options": s},
              "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": c}}]} for s, c in SEV]
+
+
+def link(num: str, title: str) -> dict:
+    """A data link to another of these dashboards, keeping the time range and the Source selection."""
+    return {"title": title, "url": f"/d/{UID_PREFIX}{num}?${{__url_time_range}}&${{source:queryparam}}"}
 
 
 def q(expr, legend=""):
@@ -199,13 +205,15 @@ def overview() -> D:
                 "is the count from before the connection was lost.")
     d.row("Network")
     d.panel("stat", "Managed elements", [inst_series('count(smo_managed_element_info{source=~"$source"})')], w=6, h=4,
-            description="Network functions known from standardized inventory.")
+            description="Network functions known from standardized inventory. Click for the list (dashboard 06).",
+            field_extra={"links": [link("06", "Network functions")]})
     d.panel("stat", "Operationally disabled", [inst_series('count(smo_managed_element_operational_state{source=~"$source"} == 0) or (count(smo_managed_element_info{source=~"$source"}) * 0)')],
             w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
-            description="Managed elements whose standardized operational state is disabled.")
+            description="Managed elements whose standardized operational state is disabled. Click for which ones "
+            "(dashboard 06, top table).", field_extra={"links": [link("06", "Which network functions are disabled")]})
     d.panel("stat", "Intents not fulfilled", [inst_series('count(smo_intent_fulfilled{source=~"$source"} == 0) or (count(smo_intent_fulfilled{source=~"$source"}) * 0)')],
             w=6, h=4, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
-            field_extra={"noValue": "none configured"},
+            field_extra={"noValue": "none configured", "links": [link("15", "Intents and their reports")]},
             description="Intents whose latest TS 28.312 IntentReport says NOT_FULFILLED (only configured reports). "
             "'none configured': the connector is not set up to read intent reports.")
     freshness_panel(d, "Alarm data age", "smo_alarm_last_reconcile_timestamp_seconds")
@@ -279,12 +287,15 @@ def fault() -> D:
                      "reducer": ["count"], "fields": ["Severity"], "countRows": True}})
     d.row("Alarm intake")
     d.panel("stat", "Interfaces in an alarm storm",
-            [inst('count((sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[5m])) * 60) > 5 * (sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[6h] offset 5m)) * 60) and (sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[5m])) * 60) > 10) or vector(0)')],
-            w=6, h=7, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
-            description="Interfaces whose alarm changes (raises, changes, clears) in the last 5 minutes run at more "
-            "than 5 times their usual rate (the 6 hours before) and above 10 per minute. A storm in the network, or "
-            "someone flooding an interface: every alarm is still kept. Compare the chart next to it, and the "
-            "management system's own alarm list.")
+            [inst_series('((sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[5m])) * 60) > 5 * (sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[6h] offset 5m)) * 60) and (sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[5m])) * 60) > 10) or on () label_replace(vector(0), "source", "none", "", "")', "{{source}}")],
+            w=6, h=7, unit="none", thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
+            description="Each interface in a storm, with its alarm changes per minute now: more than 5 times its usual "
+            "rate (the 6 hours before) and above 10 per minute. 'none 0': no storm. smo is the management system's "
+            "alarm interface; -r1, -snmp, -ves are those interfaces. A storm in the network, a burst after new network "
+            "functions are integrated (on a new installation the usual rate is still near zero), or someone flooding "
+            "an interface: every alarm is still kept.",
+            options={"textMode": "value_and_name", "graphMode": "none", "colorMode": "background",
+                     "reduceOptions": {"calcs": ["last"]}})
     d.panel("timeseries", "Alarm changes per minute, by interface", [q('sum by (source) (rate(smo_alarm_events_total{source=~"($source)(-.*)?",reason!="initial_sync"}[5m])) * 60', "{{source}}")],
             w=18, h=7, description="Raises, changes, acknowledgements and clears per minute through each interface "
             "(smo: the management system's alarm interface; -r1, -snmp, -ves: those interfaces). A restart's first "
@@ -437,6 +448,13 @@ def inventory() -> D:
     d = D("06", "Managed elements from TM Forum TMF639 Resource Inventory (LogicalResource with distinguishedName) "
           "and allowlisted 3GPP ProvMnS attributes (TS 28.622 ManagedElement). Read only.",
           DS_VARS + [SOURCE, NF_TYPE])
+    d.panel("table", "Operationally disabled network functions", [
+        inst('max by (nf, name, nf_type, site) (smo_managed_element_info{source=~"$source",nf_type=~"$nf_type"} '
+             'and on (source, nf) (smo_managed_element_operational_state{source=~"$source"} == 0))')],
+        w=24, h=5, description="Network functions whose standardized operational state is disabled. Empty: none.",
+        field_extra={"noValue": "none disabled"},
+        transformations=[{"id": "organize", "options": {"excludeByName": {"Time": True, "Value": True},
+                          "renameByName": {"nf": "DN", "name": "Name", "nf_type": "Type", "site": "Site"}}}])
     d.panel("stat", "Managed elements", [q('count(smo_managed_element_info{source=~"$source",nf_type=~"$nf_type"})')], w=8, h=4)
     d.panel("piechart", "By NF type", [inst_series('count by (nf_type) (smo_managed_element_info{source=~"$source",nf_type=~"$nf_type"})', "{{nf_type}}")],
             w=8, h=8, options={"legend": {"displayMode": "table", "placement": "right"}})

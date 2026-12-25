@@ -99,9 +99,9 @@
   ],
   "panels": [
     {
-      "type": "stat",
-      "title": "Managed elements",
-      "description": "",
+      "type": "table",
+      "title": "Operationally disabled network functions",
+      "description": "Network functions whose standardized operational state is disabled. Empty: none.",
       "id": 2,
       "datasource": {
         "type": "prometheus",
@@ -110,6 +110,60 @@
       "gridPos": {
         "x": 0,
         "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "expr": "max by (nf, name, nf_type, site) (smo_managed_element_info{source=~\"$source\",nf_type=~\"$nf_type\"} and on (source, nf) (smo_managed_element_operational_state{source=~\"$source\"} == 0))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "none disabled"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "renameByName": {
+              "nf": "DN",
+              "name": "Name",
+              "nf_type": "Type",
+              "site": "Site"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Managed elements",
+      "description": "",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheusds}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
         "w": 8,
         "h": 4
       },
@@ -134,7 +188,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -155,14 +209,14 @@
       "type": "piechart",
       "title": "By NF type",
       "description": "",
-      "id": 3,
+      "id": 4,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 8,
-        "y": 0,
+        "y": 5,
         "w": 8,
         "h": 8
       },
@@ -197,14 +251,14 @@
       "type": "stat",
       "title": "Inventory age",
       "description": "Seconds since the connector last received this data. Orange after 10 minutes, red after 30 (example thresholds; set them to your collection intervals).",
-      "id": 4,
+      "id": 5,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 16,
-        "y": 0,
+        "y": 5,
         "w": 8,
         "h": 4
       },
@@ -229,7 +283,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -267,14 +321,14 @@
       "type": "table",
       "title": "Managed elements",
       "description": "",
-      "id": 5,
+      "id": 6,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
       },
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 13,
         "w": 24,
         "h": 12
       },

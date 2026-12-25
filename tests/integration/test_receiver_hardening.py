@@ -91,3 +91,22 @@ async def test_long_alarm_ids_stay_separate_rows_in_the_alarm_list(runtime_facto
     assert len(ids) == 2 and len(set(ids)) == 2
     assert all(len(i) <= 200 and "[shortened " in i for i in ids)
     await rt.client.aclose()
+
+
+async def test_an_alarm_from_an_unknown_network_function_reads_the_inventory_early(producer, runtime_factory):
+    """A network function integrated after the last inventory read shows up with its first alarm, not after
+    inventory-interval; once a minute at most, and not for an NF the inventory knows."""
+    producer.add_nf("SubNetwork=Lab,ManagedElement=DU-1", "DU-1", "O-DU")
+    rt = runtime_factory()
+    await rt.rediscover()
+    await rt.sync_inventory()
+    known = "SubNetwork=Lab,ManagedElement=DU-1"
+    assert known in rt.inventory.elements
+    rt._wake_inventory_for(known)
+    assert not rt._inventory_now.is_set()
+    rt._wake_inventory_for("SubNetwork=NEW,ManagedElement=just-integrated")
+    assert rt._inventory_now.is_set()
+    rt._inventory_now.clear()
+    rt._wake_inventory_for("SubNetwork=NEW,ManagedElement=another-one")       # within the minute: waits
+    assert not rt._inventory_now.is_set()
+    await rt.client.aclose()

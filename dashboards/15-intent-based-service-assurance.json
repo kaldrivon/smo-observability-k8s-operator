@@ -109,7 +109,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -162,7 +162,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -219,7 +219,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {

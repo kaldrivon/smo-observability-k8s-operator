@@ -429,7 +429,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -488,7 +488,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -716,7 +716,7 @@
     {
       "type": "stat",
       "title": "Interfaces in an alarm storm",
-      "description": "Interfaces whose alarm changes (raises, changes, clears) in the last 5 minutes run at more than 5 times their usual rate (the 6 hours before) and above 10 per minute. A storm in the network, or someone flooding an interface: every alarm is still kept. Compare the chart next to it, and the management system's own alarm list.",
+      "description": "Each interface in a storm, with its alarm changes per minute now: more than 5 times its usual rate (the 6 hours before) and above 10 per minute. 'none 0': no storm. smo is the management system's alarm interface; -r1, -snmp, -ves are those interfaces. A storm in the network, a burst after new network functions are integrated (on a new installation the usual rate is still near zero), or someone flooding an interface: every alarm is still kept.",
       "id": 10,
       "datasource": {
         "type": "prometheus",
@@ -730,8 +730,8 @@
       },
       "targets": [
         {
-          "expr": "count((sum by (source) (rate(smo_alarm_events_total{source=~\"($source)(-.*)?\",reason!=\"initial_sync\"}[5m])) * 60) > 5 * (sum by (source) (rate(smo_alarm_events_total{source=~\"($source)(-.*)?\",reason!=\"initial_sync\"}[6h] offset 5m)) * 60) and (sum by (source) (rate(smo_alarm_events_total{source=~\"($source)(-.*)?\",reason!=\"initial_sync\"}[5m])) * 60) > 10) or vector(0)",
-          "legendFormat": "",
+          "expr": "((sum by (source) (rate(smo_alarm_events_total{source=~\"($source)(-.*)?\",reason!=\"initial_sync\"}[5m])) * 60) > 5 * (sum by (source) (rate(smo_alarm_events_total{source=~\"($source)(-.*)?\",reason!=\"initial_sync\"}[6h] offset 5m)) * 60) and (sum by (source) (rate(smo_alarm_events_total{source=~\"($source)(-.*)?\",reason!=\"initial_sync\"}[5m])) * 60) > 10) or on () label_replace(vector(0), \"source\", \"none\", \"\", \"\")",
+          "legendFormat": "{{source}}",
           "instant": true,
           "range": false,
           "format": "time_series",
@@ -744,11 +744,12 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "unit": "none",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -768,7 +769,16 @@
         },
         "overrides": []
       },
-      "options": {}
+      "options": {
+        "textMode": "value_and_name",
+        "graphMode": "none",
+        "colorMode": "background",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ]
+        }
+      }
     },
     {
       "type": "timeseries",

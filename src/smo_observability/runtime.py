@@ -51,6 +51,7 @@ REDISCOVER_S = 3600
 MNS_PROBED = ("3gpp-fault-mns", "3gpp-alarm-list", "3gpp-file-data-reporting-mns")   # probed MnS interfaces on ProvMnS's host
 SUBSCRIPTION_REFUSED_RETRY_S = 900   # a refused subscription (401/403) is tried again after 15 minutes
 R1_VES_SEEN_MAX = 20000    # VES events over R1 remembered so a repeated one-time answer is used once
+INVENTORY_WAKE_S = 60      # an alarm from an unknown NF reads the inventory early, at most this often
 SNMP_SNAPSHOT_S = 300    # the SNMP alarm journal is folded into a snapshot this often (or at SNMP_JOURNAL_MAX lines)
 SNMP_JOURNAL_MAX = 5000
 COVERAGE_GRACE_S = 180   # an alarm missing from one full interface this long is a producer problem, not timing
@@ -129,6 +130,9 @@ class Runtime:
         self.leader = s.coordination.mode == "single"
         self.ready = False
         self._reconcile_now = asyncio.Event()
+        self._inventory_now = asyncio.Event()             # an alarm named a network function the inventory lacks
+        self._inventory_woken = 0.0
+        self._nf_looked_up: dict[str, float] = {}         # unknown NF -> when it last woke the inventory read
         self._tasks: list[asyncio.Task] = []
         self._stop = asyncio.Event()
         self.registry.register(StateCollector(self))
@@ -149,10 +153,32 @@ class Runtime:
             if kind == "acknowledged" and a.raised and a.ack_time:
                 self.m.time_to_ack.labels(a.source).observe(max(0.0, (a.ack_time - a.raised).total_seconds()))
         self.events.emit(f"alarm.{kind}", reason=reason, **a.event_fields())
+        if kind == "new":
+            self._wake_inventory_for(a.nf)
         if kind in ("new", "changed") and reason != "initial_sync":
             st = next((x for x in self.alarm_stores() if x.source == a.source), None)
             if st is not None and not st.polled:
                 self._check_alarm_data(st)               # polled stores are checked once per read
+
+    def _wake_inventory_for(self, nf: str) -> None:
+        """An alarm from a network function the inventory does not know yet (just integrated): read the inventory
+        now instead of at the next inventory interval. At most once a minute, and once a minute per NF."""
+        if not nf or not self.settings.inventory.enabled or not hasattr(self, "inventory"):   # (restored SNMP alarms)
+            return
+        els = self.inventory.elements
+        if nf in els:
+            return
+        now = self._mono()
+        if now - self._nf_looked_up.get(nf, -1e9) < INVENTORY_WAKE_S or now - self._inventory_woken < INVENTORY_WAKE_S:
+            return
+        self._nf_looked_up[nf] = now
+        if len(self._nf_looked_up) > 1000:
+            self._nf_looked_up.clear()
+        # the alarm may name the element around or inside the one the inventory lists (MeContext / ManagedElement)
+        if any(dn.startswith(nf + ",") or nf.startswith(dn + ",") for dn in els):
+            return
+        self._inventory_woken = now
+        self._inventory_now.set()
 
     def full_scope_stores(self) -> list[AlarmStore]:
         """Stores that hold every active alarm of the system, once read: the Fault Supervision MnS and TMF642
@@ -908,8 +934,8 @@ class Runtime:
             if s.fault.subscribe and self.fault_if != AlarmListMnS.INTERFACE:     # the alarm list is polled
                 t.append(asyncio.create_task(self._subscription_loop(), name="fault-subscription"))
         if s.inventory.enabled and (self.tmf639 or s.inventory.dns):
-            t.append(asyncio.create_task(self._loop("inventory", "inventory",
-                                                    s.inventory.interval_s, self.sync_inventory), name="inventory"))
+            t.append(asyncio.create_task(self._loop("inventory", "inventory", s.inventory.interval_s,
+                                                    self.sync_inventory, self._inventory_now), name="inventory"))
         if self.r1:
             t.append(asyncio.create_task(self._loop("r1", R1_IF, s.r1.interval_s, self.sync_r1), name="r1"))
         if self.sftp:

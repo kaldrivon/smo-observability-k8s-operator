@@ -205,7 +205,7 @@ config:
     inventory-interval:
       type: int
       default: 300
-      description: Seconds between inventory reads.
+      description: Seconds between inventory reads. An alarm from a network function the inventory does not know yet reads it at once (at most once a minute).
     inventory-dns:
       type: string
       default: ""

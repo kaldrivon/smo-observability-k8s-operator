@@ -138,7 +138,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -200,7 +200,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -283,7 +283,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -348,7 +348,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -413,7 +413,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -478,7 +478,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -524,7 +524,7 @@
     {
       "type": "stat",
       "title": "Managed elements",
-      "description": "Network functions known from standardized inventory.",
+      "description": "Network functions known from standardized inventory. Click for the list (dashboard 06).",
       "id": 11,
       "datasource": {
         "type": "prometheus",
@@ -552,12 +552,18 @@
       ],
       "fieldConfig": {
         "defaults": {
+          "links": [
+            {
+              "title": "Network functions",
+              "url": "/d/kdv-smo-06?${__url_time_range}&${source:queryparam}"
+            }
+          ],
           "noValue": "No data",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -577,7 +583,7 @@
     {
       "type": "stat",
       "title": "Operationally disabled",
-      "description": "Managed elements whose standardized operational state is disabled.",
+      "description": "Managed elements whose standardized operational state is disabled. Click for which ones (dashboard 06, top table).",
       "id": 12,
       "datasource": {
         "type": "prometheus",
@@ -609,7 +615,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -625,6 +631,12 @@
           "color": {
             "mode": "thresholds"
           },
+          "links": [
+            {
+              "title": "Which network functions are disabled",
+              "url": "/d/kdv-smo-06?${__url_time_range}&${source:queryparam}"
+            }
+          ],
           "noValue": "No data"
         },
         "overrides": []
@@ -666,7 +678,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {
@@ -682,7 +694,13 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "none configured"
+          "noValue": "none configured",
+          "links": [
+            {
+              "title": "Intents and their reports",
+              "url": "/d/kdv-smo-15?${__url_time_range}&${source:queryparam}"
+            }
+          ]
         },
         "overrides": []
       },
@@ -724,7 +742,7 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "transparent",
+                "color": "#8e8e8e",
                 "value": null
               },
               {

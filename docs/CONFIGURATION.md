@@ -47,7 +47,7 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `fault.callback_base_url` [callback-base-url] | — | How the producer reaches `:8443` |
 | `fault.nf_label` | true | Per-NF alarm counts |
 | `inventory.enabled` | true | |
-| `inventory.interval_s` [inventory-interval] | 300 | |
+| `inventory.interval_s` [inventory-interval] | 300 | Seconds between inventory reads. An alarm from a network function the inventory does not know reads it at once (at most once a minute) |
 | `inventory.use_tmf639` | true | Enumerate NFs from TMF639 |
 | `inventory.dns` [inventory-dns] | [] | Extra DNs for ProvMnS reads |
 | `inventory.container_dns` [inventory-container-dns] | [] | SubNetwork / MeContext DNs: one scoped ProvMnS read lists their ManagedElements (no TMF639 needed) |

@@ -13,6 +13,14 @@ Ubuntu 26.04 LTS:
   each channel).
 - Refreshing a running application from the 24.04-based revisions to this one was not tested.
 
+Dashboards and inventory:
+- Newly integrated network functions appear with their first alarm: an alarm from an NF the inventory does not know
+  reads the inventory at once (at most once a minute) instead of waiting for `inventory-interval` (300 s).
+- Dashboard 01: the Managed elements, Operationally disabled and Intents tiles open dashboards 06 and 15. Dashboard
+  06 lists the operationally disabled network functions on top.
+- Dashboard 02: "Interfaces in an alarm storm" names each interface in a storm with its changes per minute.
+- Tiles with no value showed nothing: their "No data" / "none configured" text was drawn transparent. Now grey.
+
 Charmhub page:
 - The charm README is laid out in lists, which Charmhub shows at full width (it narrows plain paragraphs), and the
   interface list includes SNMP. The note on the earlier charm name is no longer on the page.
