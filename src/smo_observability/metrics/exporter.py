@@ -6,6 +6,7 @@ labels: alarm identifiers, notification identifiers, timestamps, free text, full
 """
 from __future__ import annotations
 
+import hashlib
 import time
 from typing import TYPE_CHECKING, Iterable
 
@@ -52,7 +53,7 @@ class Instruments:
         self.auth_failures = Counter("smo_authentication_failures_total", "HTTP 401/403 answers from the producer",
                                      ["source", "interface"], registry=r)
         self.notifications = Counter("smo_notifications_received_total", "Notifications received, by result "
-                                     "(accepted, duplicate, out_of_order, invalid, rejected)",
+                                     "(accepted, duplicate, out_of_order, invalid, rejected, too_large)",
                                      ["source", "interface", "result"], registry=r)
         self.subscription_active = Gauge("smo_subscription_active", "1 while the connector's own subscription exists",
                                          ["source", "interface"], registry=r)
@@ -305,7 +306,12 @@ class StateCollector(Collector):
             return n if n and "=" not in n else display_name(nf)
 
         def cut(v) -> str:
-            return str(v or "")[:200]
+            """Label values stay under 200 characters. A longer one keeps its start, a visible marker and a short
+            hash of the whole value, so two long values never become the same row."""
+            v = str(v or "")
+            if len(v) <= 200:
+                return v
+            return v[:170] + " [shortened " + hashlib.sha256(v.encode()).hexdigest()[:12] + "]"
         for a, srcs in rows[:limit]:
             info.add_metric([system, ", ".join(sorted(set(srcs))), cut(a.alarm_id), cut(a.nf), cut(nf_name(a.nf)),
                              cut(a.object_instance), a.severity, cut(a.specific_problem), cut(a.probable_cause),

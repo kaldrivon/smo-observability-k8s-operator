@@ -61,3 +61,33 @@ async def test_callbacks_from_an_allowed_source_still_work(runtime_factory):
     assert (await _post(app, "/notifications/3gpp/fault/guessed", json=note)).status_code == 404
     assert list(rt.alarms.active) == ["1"]
     await rt.client.aclose()
+
+
+async def test_an_oversized_notification_is_refused_counted_and_logged(runtime_factory):
+    """Not silent: the size limit shows in the metric (and the SmoNotificationTooLarge alert) and in Loki."""
+    from tests.integration.test_runtime_mock_producer import samples
+    rt = runtime_factory(server={"max_body_bytes": 10_000},
+                         fault={"subscribe": True, "callback_base_url": "https://c.test"})
+    rt.events.emit = (lambda seen: lambda name, **kw: seen.append((name, kw)))(events := [])
+    app = build(rt)
+    big = {"notificationType": "notifyNewAlarm", "alarmId": "1", "additionalText": "x" * 20_000}
+    assert (await _post(app, f"/notifications/3gpp/fault/{rt.callback_secret}", json=big)).status_code == 413
+    got = {l["result"]: v for l, v in samples(rt, "smo_notifications_received_total") if l["interface"] == rt.fault_if}
+    assert got.get("too_large") == 1 and not got.get("invalid")
+    assert [kw["limit_bytes"] for n, kw in events if n == "callback.payload_too_large"] == [10_000]
+    await rt.client.aclose()
+
+
+async def test_long_alarm_ids_stay_separate_rows_in_the_alarm_list(runtime_factory):
+    """Label values are shortened for Prometheus; two long IDs with the same start must stay two rows, marked."""
+    from tests.integration.test_runtime_mock_producer import samples
+    rt = runtime_factory(fault={"subscribe": True, "callback_base_url": "https://c.test"})
+    app = build(rt)
+    for tail in ("A", "B"):
+        note = {"notificationType": "notifyNewAlarm", "alarmId": "id-" + "7" * 250 + tail, "perceivedSeverity": "MAJOR",
+                "objectInstance": "SubNetwork=A,ManagedElement=E", "eventTime": "2026-12-25T10:00:00Z"}
+        assert (await _post(app, f"/notifications/3gpp/fault/{rt.callback_secret}", json=note)).status_code == 204
+    ids = [l["alarm_id"] for l, _ in samples(rt, "smo_alarm_active_raised_timestamp_seconds")]
+    assert len(ids) == 2 and len(set(ids)) == 2
+    assert all(len(i) <= 200 and "[shortened " in i for i in ids)
+    await rt.client.aclose()

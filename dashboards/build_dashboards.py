@@ -229,16 +229,23 @@ def fault() -> D:
     d.panel("bargauge", "Active alarms by severity",
             [inst_series('sum by (severity) (smo_alarms_active_distinct{source=~"$source",severity=~"$severity"}) or '
                          'sum by (severity) (smo_alarms_active{source=~"$source",severity=~"$severity"})', "{{severity}}")],
-            w=8, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
+            w=6, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
                                                           "reduceOptions": {"calcs": ["last"]}},
             transformations=[{"id": "reduce", "options": {}}] and None)
     d.panel("bargauge", "Unacknowledged alarms by severity",
             [inst_series('sum by (severity) (smo_alarms_unacknowledged_distinct{source=~"$source",severity=~"$severity"}) or '
                          'sum by (severity) (smo_alarms_unacknowledged{source=~"$source",severity=~"$severity"})', "{{severity}}")],
-            w=8, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
+            w=6, h=7, overrides=sev_overrides(), options={"orientation": "horizontal", "displayMode": "basic",
                                                           "reduceOptions": {"calcs": ["last"]}})
     d.panel("stat", "Oldest active alarm", [q('time() - min(smo_alarm_oldest_active_raised_timestamp_seconds{source=~"$source",severity=~"$severity"})')],
-            w=8, h=7, unit="s", description="Age of the oldest active alarm in the selection.",
+            w=6, h=7, unit="s", description="Age of the oldest active alarm in the selection.",
+            options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
+    d.panel("stat", "Active alarms not in the list",
+            [q('sum(smo_alarm_active_not_listed{source=~"$source"}) or vector(0)')], w=6, h=7,
+            description="Active alarms left out of the Active alarms list below because the list holds at most "
+            "max-alarm-series rows (Juju option, default 1000). They are still counted in the severity bars. "
+            "Anything above 0 turns red: raise max-alarm-series to list them all.",
+            thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
             options={"graphMode": "none", "reduceOptions": {"calcs": ["last"]}})
     d.row("Active alarms")
     hide = {k: True for k in ("Time", "__name__", "instance", "job", "juju_application", "juju_charm", "juju_model",

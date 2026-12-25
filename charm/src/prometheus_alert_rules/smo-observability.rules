@@ -108,6 +108,20 @@ groups:
         labels: {severity: warning, domain: connector}
         annotations:
           summary: "{{ $labels.source }}: {{ $labels.interface }} collection p95 {{ $value | humanizeDuration }}"
+      - alert: SmoAlarmListIncomplete
+        expr: max by (source) (smo_alarm_active_not_listed) > 0
+        for: 5m
+        labels: {severity: warning, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: {{ $value }} active alarms are not in the dashboard's active alarm list"
+          description: "The list holds at most max-alarm-series alarms; the severity counts include all. Raise max-alarm-series."
+      - alert: SmoNotificationTooLarge
+        expr: sum by (source, interface) (increase(smo_notifications_received_total{result="too_large"}[15m])) > 0
+        for: 0m
+        labels: {severity: warning, domain: connector}
+        annotations:
+          summary: "{{ $labels.source }}: a {{ $labels.interface }} notification was larger than the callback size limit and was refused"
+          description: "Its content arrives with the next resynchronisation. Loki has callback.payload_too_large."
       - alert: SmoPmSeriesLimitReached
         expr: increase(smo_pm_series_dropped[30m]) > 0
         for: 0m

@@ -19,6 +19,10 @@ Security hardening after a red-team review (each attack has a test):
   snapshots (a trap's cost no longer grows with the alarms held); the same-fault check uses an index kept on every
   change (it scanned all alarms per change); alarm texts are shortened to 4 KB. Dashboard 02: alarm changes per
   minute per interface and an alarm-storm indicator. The unit's status warns while SNMPv2c is on.
+- **No silent limits on the way to the dashboards:** dashboard 02 shows a red tile and alert `SmoAlarmListIncomplete`
+  when more alarms are active than the alarm list holds (`max-alarm-series`); an oversized notification is counted
+  as `too_large`, logged (`callback.payload_too_large`) and alerted (`SmoNotificationTooLarge`); long label values in
+  the alarm list end in `[shortened <hash>]` so two long alarm IDs can no longer collide into one row.
 - **Installer:** tokens via header files, never on a command line; temporary token files removed on any exit; the
   COS module pinned by commit; a suggestion to change the Grafana admin password.
 

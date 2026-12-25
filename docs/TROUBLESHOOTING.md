@@ -150,6 +150,18 @@ checking Prometheus capacity.
   the secret). Only for a closed lab: `ves-allow-unauthenticated=true`.
 - Callbacks configured with `http://`: refused at start (`fault.callback_base_url must be https`).
 
+## Data the connector holds back, and where it shows
+Nothing is dropped silently. Where a limit applies, a counter, a dashboard tile or an alert says so:
+- Active alarm list (dashboard 02) longer than `max-alarm-series`: the tile "Active alarms not in the list" turns red,
+  alert `SmoAlarmListIncomplete`. The severity counts always include every alarm.
+- Measurement series over `max-pm-series`: `smo_pm_series_dropped`, alert `SmoPmSeriesLimitReached`.
+- A notification over `server.max_body_bytes` (2 MB): refused, `smo_notifications_received_total{result="too_large"}`,
+  Loki `callback.payload_too_large`, alert `SmoNotificationTooLarge`; the alarms return at the next resynchronisation.
+- A measurement file over `pm_files.max_file_bytes`: `pm.file_invalid` with the reason, counted as invalid.
+- Alarm texts over 4,096 characters (object 2,048) end in `[shortened]`; values over 200 characters in the alarm list
+  end in `[shortened <hash>]`. Alarm IDs are never shortened in the connector.
+- `measurement-allowlist`, when set, keeps only the measurements named.
+
 ## Hardening
 Port 8080 (`/metrics`, `/capabilities`) needs no login inside the cluster: alarm details and the management system's
 addresses are visible to any pod. Allow it only from the COS namespace (Canonical Kubernetes enforces this with its

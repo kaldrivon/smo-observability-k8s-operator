@@ -73,11 +73,16 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
         rt.note_refused_sender(host or "?")
         return PlainTextResponse("forbidden", 403)
 
-    async def body_json(req: Request):
+    async def body_json(req: Request, interface: str):
+        """The request's JSON body. Too large or not JSON: counted on the interface, and an oversized one logged
+        as a warning, because its content is lost on this path (the next resynchronisation brings alarms back)."""
         raw = b""
         async for chunk in req.stream():
             raw += chunk
             if len(raw) > s.server.max_body_bytes:
+                rt.m.notifications.labels(src, interface, "too_large").inc()
+                rt.events.emit("callback.payload_too_large", level="warning", source=src, interface=interface,
+                               limit_bytes=s.server.max_body_bytes)
                 return None, PlainTextResponse("payload too large", 413)
         try:
             return json.loads(raw), None
@@ -117,9 +122,10 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
             return PlainTextResponse("not found", 404)
         if not rt.leader:
             return PlainTextResponse("standby", 503)
-        body, err = await body_json(req)
+        body, err = await body_json(req, FAULT_IF)
         if err:
-            rt.m.notifications.labels(src, FAULT_IF, "invalid").inc()
+            if err.status_code != 413:
+                rt.m.notifications.labels(src, FAULT_IF, "invalid").inc()
             return err
         items = body if isinstance(body, list) else [body]
         for b in items:
@@ -156,9 +162,10 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
             return PlainTextResponse("not found", 404)
         if not rt.leader:
             return PlainTextResponse("standby", 503)
-        body, err = await body_json(req)
+        body, err = await body_json(req, FileDataReporting.INTERFACE)
         if err:
-            rt.m.notifications.labels(src, FileDataReporting.INTERFACE, "invalid").inc()
+            if err.status_code != 413:
+                rt.m.notifications.labels(src, FileDataReporting.INTERFACE, "invalid").inc()
             return err
         for b in (body if isinstance(body, list) else [body]):
             infos = FileDataReporting.ready_files(b) if rt.files else []
@@ -181,7 +188,7 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
             return PlainTextResponse("not found", 404)
         if not rt.leader:
             return PlainTextResponse("standby", 503)
-        body, err = await body_json(req)
+        body, err = await body_json(req, stream_mns.INTERFACE)
         if err:
             return err
         try:
@@ -289,9 +296,10 @@ def build(rt: "Runtime", metrics_routes: bool = True, callback_routes: bool = Tr
             return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="ves"'})
         if not rt.leader:
             return PlainTextResponse("standby", 503)
-        body, err = await body_json(req)
+        body, err = await body_json(req, ves.INTERFACE)
         if err:
-            rt.m.notifications.labels(src, ves.INTERFACE, "invalid").inc()
+            if err.status_code != 413:
+                rt.m.notifications.labels(src, ves.INTERFACE, "invalid").inc()
             return err
         try:
             events = ves.events_of(body)

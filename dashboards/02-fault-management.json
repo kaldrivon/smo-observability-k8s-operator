@@ -162,7 +162,7 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 8,
+        "w": 6,
         "h": 7
       },
       "targets": [
@@ -281,9 +281,9 @@
         "uid": "${prometheusds}"
       },
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 1,
-        "w": 8,
+        "w": 6,
         "h": 7
       },
       "targets": [
@@ -402,9 +402,9 @@
         "uid": "${prometheusds}"
       },
       "gridPos": {
-        "x": 16,
+        "x": 12,
         "y": 1,
-        "w": 8,
+        "w": 6,
         "h": 7
       },
       "targets": [
@@ -454,9 +454,73 @@
       }
     },
     {
+      "type": "stat",
+      "title": "Active alarms not in the list",
+      "description": "Active alarms left out of the Active alarms list below because the list holds at most max-alarm-series rows (Juju option, default 1000). They are still counted in the severity bars. Anything above 0 turns red: raise max-alarm-series to list them all.",
+      "id": 6,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheusds}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 7
+      },
+      "targets": [
+        {
+          "expr": "sum(smo_alarm_active_not_listed{source=~\"$source\"}) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "time_series",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": -1e+300
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ]
+        }
+      }
+    },
+    {
       "type": "row",
       "title": "Active alarms",
-      "id": 6,
+      "id": 7,
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -470,7 +534,7 @@
       "type": "table",
       "title": "Active alarms",
       "description": "One row per active alarm, most severe first (at most cardinality.max_alarm_series; smo_alarm_active_not_listed counts the rest). An alarm read through several interfaces (alarm list, R1, VES, SNMP) is one row; 'Read through' lists them. NF name: from the inventory, when known. Raised: as the management system gave it. The 'Read through' filter at the top keeps the alarms read through the chosen interfaces; it applies to this list only, the counts above are for the whole system. Read only: acknowledge or clear at the management system.",
-      "id": 7,
+      "id": 8,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
@@ -639,7 +703,7 @@
     {
       "type": "row",
       "title": "Alarm intake",
-      "id": 8,
+      "id": 9,
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -653,7 +717,7 @@
       "type": "stat",
       "title": "Interfaces in an alarm storm",
       "description": "Interfaces whose alarm changes (raises, changes, clears) in the last 5 minutes run at more than 5 times their usual rate (the 6 hours before) and above 10 per minute. A storm in the network, or someone flooding an interface: every alarm is still kept. Compare the chart next to it, and the management system's own alarm list.",
-      "id": 9,
+      "id": 10,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
@@ -710,7 +774,7 @@
       "type": "timeseries",
       "title": "Alarm changes per minute, by interface",
       "description": "Raises, changes, acknowledgements and clears per minute through each interface (smo: the management system's alarm interface; -r1, -snmp, -ves: those interfaces). A restart's first read is left out.",
-      "id": 10,
+      "id": 11,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
@@ -744,7 +808,7 @@
     {
       "type": "row",
       "title": "Alarm data checks",
-      "id": 11,
+      "id": 12,
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -758,7 +822,7 @@
       "type": "table",
       "title": "Problems in the management system's alarm data",
       "description": "Alarms are combined only across interfaces of one system, never within one, so a fault in the management system's data stays visible. Repeated alarm ID: one answer listed an alarm ID more than once. Same fault, several IDs: one fault (same object, type, probable cause and specific problem) is active under more than one alarm ID; all of them are in Active alarms. Missing on interface: active on one interface that holds every alarm, missing from the one shown for 3 minutes or more. Interfaces disagree: an alarm has another severity or acknowledgement on one interface than on another. Values are the lowest of the last 3 minutes, so a polled interface catching up does not show. 0 everywhere: nothing found.",
-      "id": 12,
+      "id": 13,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
@@ -884,7 +948,7 @@
       "type": "logs",
       "title": "Alarm data problems found (Loki)",
       "description": "Each problem when first found, with the alarm IDs involved, for comparing with the management system's own alarm list.",
-      "id": 13,
+      "id": 14,
       "datasource": {
         "type": "loki",
         "uid": "${lokids}"
@@ -921,7 +985,7 @@
     {
       "type": "row",
       "title": "Per network function",
-      "id": 14,
+      "id": 15,
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -935,7 +999,7 @@
       "type": "table",
       "title": "Active alarms per network function",
       "description": "Rows: ManagedElement DN. Columns: severity.",
-      "id": 15,
+      "id": 16,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
@@ -982,7 +1046,7 @@
       "type": "timeseries",
       "title": "Alarm lifecycle events (per 5 min)",
       "description": "New, changed, acknowledged, cleared, commented. Initial synchronisation after a restart is excluded.",
-      "id": 16,
+      "id": 17,
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheusds}"
@@ -1020,7 +1084,7 @@
     {
       "type": "row",
       "title": "Alarm log (Loki)",
-      "id": 17,
+      "id": 18,
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1034,7 +1098,7 @@
       "type": "logs",
       "title": "Alarm lifecycle",
       "description": "Structured events written by the connector, forwarded to Loki by Pebble (Juju `logging` relation).",
-      "id": 18,
+      "id": 19,
       "datasource": {
         "type": "loki",
         "uid": "${lokids}"
@@ -1072,7 +1136,7 @@
       "type": "table",
       "title": "Alarm history (one row per event)",
       "description": "Every raise, change, acknowledgement, comment and clear in the selected time range, as the connector recorded it (kept as long as Loki keeps logs). reason: notification, polled (read from a list without notifications), reconciled (a missed notification found by a list read), initial_sync (state found at a start). Widen the time range for older history.",
-      "id": 19,
+      "id": 20,
       "datasource": {
         "type": "loki",
         "uid": "${lokids}"

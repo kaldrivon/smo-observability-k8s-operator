@@ -41,7 +41,7 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_managed_element_info` | gauge | name, nf, nf_type, site, source, sw_version, vendor | Managed elements known from standardized inventory |
 | `smo_managed_element_location` | gauge | latitude, longitude, name, nf, source | WGS 84 position of a managed element from standardized inventory (TMF639 place / TMF675 GeographicLocation); value 1 |
 | `smo_managed_element_operational_state` | gauge | nf, source | 1 enabled, 0 disabled (absent: unknown) |
-| `smo_notifications_received_total` | counter | interface, result, source | Notifications received, by result (accepted, duplicate, out_of_order, invalid, rejected) |
+| `smo_notifications_received_total` | counter | interface, result, source | Notifications received, by result (accepted, duplicate, out_of_order, invalid, rejected, too_large) |
 | `smo_pm_files_total` | counter | result, source | PM files handled, by result |
 | `smo_pm_measurement` | gauge | granularity_seconds, measurement, nf, object, source | Value of a standardized measurement for its last granularity period (TS 32.435 / VES); counters are per-period values, not cumulative |
 | `smo_pm_parse_failures_total` | counter | interface, source | PM documents that could not be parsed |
