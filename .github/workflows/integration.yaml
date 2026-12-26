@@ -46,11 +46,11 @@ jobs:
     runs-on: ubuntu-26.04            # the charm's base: packed on the runner; the rock is packed in LXD
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false        # nothing stored on GitHub (storage quota)
 
