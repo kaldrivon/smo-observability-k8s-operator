@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.4 — unreleased (on edge for testing)
+## 0.2.4 — 2026-12-26 (Charmhub revision 39, image resource revision 36)
 
 Ubuntu 26.04 LTS:
 - Charm and rock base `ubuntu@26.04` (Python 3.14; Juju 3.6 or later). `requirements.lock` carries CPython 3.14 wheel
@@ -71,7 +71,7 @@ Charmhub page:
   interface list includes SNMP. The note on the earlier charm name is no longer on the page.
 - The charm description names every standard interface, SNMP and O-RAN R1 included.
 
-## 0.2.3 — built as revision 31 (image 28), on edge
+## 0.2.3 — built as revision 31 (image 28), on edge only; released to stable as part of 0.2.4
 
 Security hardening after a red-team review (each attack has a test):
 - **VES requires HTTP Basic credentials**; `ves.allow_unauthenticated` / `ves-allow-unauthenticated` for a closed
