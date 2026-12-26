@@ -18,9 +18,15 @@ links:
   website: https://github.com/kaldrivon/smo-observability-k8s-operator
   contact: info@kaldrivon.com
 
-base: ubuntu@26.04            # Python 3.14; Juju 3.6 or later
+# One charm per Ubuntu base, both with the same connector image (the image does not depend on the charm's base).
+# Charmhub keeps a revision per base in each channel; building both keeps them at the same version.
 platforms:
-  amd64:
+  ubuntu-26.04-amd64:           # Python 3.14
+    build-on: [ubuntu@26.04:amd64]
+    build-for: [ubuntu@26.04:amd64]
+  ubuntu-24.04-amd64:           # Python 3.12
+    build-on: [ubuntu@24.04:amd64]
+    build-for: [ubuntu@24.04:amd64]
 
 parts:
   charm:
@@ -42,7 +48,7 @@ parts:
 
 assumes:
   - k8s-api
-  - juju >= 3.6                 # the ubuntu@26.04 base needs Juju 3.6 or later
+  - juju >= 3.6                 # the ubuntu@26.04 base needs Juju 3.6 or later; one floor for both bases
 
 containers:
   connector:

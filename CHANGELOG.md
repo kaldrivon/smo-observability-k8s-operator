@@ -9,6 +9,8 @@ Ubuntu 26.04 LTS:
   the runner, the rock in an LXD instance with `containers/pack-rock.sh`); connector tests and charm unit tests on
   Python 3.14. pyright targets 3.14.
 - Lab installer: accepts Ubuntu 26.04 and 24.04 (other releases get a warning); guides launch a 26.04 VM.
+- The charm is built for both bases, `ubuntu@26.04` and `ubuntu@24.04` (platforms `ubuntu-26.04-amd64`,
+  `ubuntu-24.04-amd64`), with the same image resource; the release workflow packs the 24.04 charm on a 24.04 runner.
 - Installer deploys the connector with `--base ubuntu@26.04` (`CONNECTOR_BASE`; Charmhub keeps a revision per base in
   each channel).
 - Refreshing a running application from the 24.04-based revisions to this one was not tested.

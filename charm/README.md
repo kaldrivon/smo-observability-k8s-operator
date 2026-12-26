@@ -56,7 +56,7 @@ charm/tests/integration/prepare.sh            # builds the image, starts the tes
 . ~/smo-it/env
 (cd charm && charmcraft pack)
 juju add-model demo
-juju deploy ./charm/smo-observability-k8s_amd64.charm --resource connector-image=$CONNECTOR_IMAGE
+juju deploy ./charm/smo-observability-k8s_ubuntu-26.04-amd64.charm --resource connector-image=$CONNECTOR_IMAGE
 juju add-secret smo-credentials token=$MOCK_SMO_TOKEN
 juju grant-secret smo-credentials smo-observability-k8s
 juju config smo-observability-k8s smo-url=$MOCK_SMO_URL credentials-secret=<secret URI>

@@ -29,7 +29,7 @@ cd smo-observability-k8s-operator
 charm/tests/integration/prepare.sh      # builds the rock, imports it, starts the test system, writes ~/smo-it/env
 . ~/smo-it/env
 cd charm
-charmcraft pack                         # or: sudo charmcraft pack --destructive-mode
+charmcraft pack --platform ubuntu-26.04-amd64   # one .charm; or with --destructive-mode (sudo) on Ubuntu 26.04
 tox -e integration                      # about 20-30 minutes
 ```
 

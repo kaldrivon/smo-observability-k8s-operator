@@ -39,7 +39,8 @@ and a timeout.
 
 ```bash
 python3 sync_assets.py            # copies dashboards and alert rules from the repository into src/
-charmcraft pack                   # uses LXD; on an Ubuntu 26.04 machine you may use: sudo charmcraft pack --destructive-mode
+charmcraft pack --platform ubuntu-26.04-amd64   # uses LXD; on an Ubuntu 26.04 machine also with --destructive-mode (sudo)
+# ubuntu-24.04-amd64 builds the 24.04 charm; without --platform both are built
 ```
 
 The charm uses Charmcraft's `uv` plugin. Packages with compiled parts (cryptography, cffi, pydantic-core, rpds-py,

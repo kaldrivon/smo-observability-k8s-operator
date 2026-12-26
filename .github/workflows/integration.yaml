@@ -74,7 +74,7 @@ jobs:
       - name: Pack the charm
         run: |
           cd charm
-          sudo charmcraft pack --destructive-mode
+          sudo charmcraft pack --destructive-mode --platform ubuntu-26.04-amd64   # the runner's base
           sudo chown "$USER" ./*.charm
           ls -l ./*.charm
 

@@ -4,7 +4,7 @@
 # workflow succeeded on main (each release names the commit it was built from). Without that variable, nothing is
 # released automatically.
 # Needs the repository secret CHARMHUB_TOKEN (charmcraft login --export ... --ttl 31536000).
-# Promotion to stable is manual:  charmcraft release smo-observability-k8s --revision=<N> --channel=latest/stable --resource=connector-image:<M>
+# Promotion to stable is manual (promote workflow, once per base):  charmcraft release smo-observability-k8s --revision=<N> --channel=latest/stable --resource=connector-image:<M>
 name: release
 on:
   push:
@@ -37,6 +37,9 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' && vars.AUTO_RELEASE_EDGE == 'true'))
     runs-on: ubuntu-26.04          # matches base ubuntu@26.04: the charm is packed on the runner, the rock in LXD
     timeout-minutes: 75
+    outputs:
+      res-rev: ${{ steps.res.outputs.rev }}
+      channel: ${{ github.event.inputs.channel || 'latest/edge' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -88,7 +91,7 @@ jobs:
         run: |
           cd charm
           test -x src/charm.py || { echo "src/charm.py must be executable (git update-index --chmod=+x)"; exit 1; }
-          sudo charmcraft pack --destructive-mode
+          sudo charmcraft pack --destructive-mode --platform ubuntu-26.04-amd64   # the runner's base; 24.04 below
           ls -l ./*.charm
 
       - name: Upload the charm
@@ -125,6 +128,7 @@ jobs:
           echo "CHARM_REV=$REV" >> "$GITHUB_ENV"
 
       - name: Upload the image as the charm's resource
+        id: res
         env:
           CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
         run: |
@@ -134,7 +138,9 @@ jobs:
           echo "image $ID"
           OUT=$(cd charm && charmcraft upload-resource "$CHARM" "$RESOURCE" --image="$ID" --format=json)
           echo "$OUT"
-          echo "RES_REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')" >> "$GITHUB_ENV"
+          RES_REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')
+          echo "RES_REV=$RES_REV" >> "$GITHUB_ENV"
+          echo "rev=$RES_REV" >> "$GITHUB_OUTPUT"
 
       - name: Release
         env:
@@ -154,3 +160,53 @@ jobs:
             echo
             echo "Deploy: \`juju deploy ${CHARM} --channel=${CHANNEL} --trust\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The same version for the ubuntu@24.04 base, with the image uploaded above (the image does not depend on the
+  # charm's base). Only packing and uploading: the tests ran in the job above.
+  charm-24-04:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Pack the charm
+        run: |
+          sudo snap install charmcraft --classic
+          cd charm
+          sudo charmcraft pack --destructive-mode --platform ubuntu-24.04-amd64
+          ls -l ./*.charm
+
+      - name: Upload and release
+        env:
+          CHARMCRAFT_AUTH: ${{ secrets.CHARMHUB_TOKEN }}
+          CHANNEL: ${{ needs.release.outputs.channel }}
+          RES_REV: ${{ needs.release.outputs.res-rev }}
+        run: |
+          cd charm
+          latest() { charmcraft revisions "$CHARM" --format=json 2>/dev/null | python3 -c '
+          import json, sys
+          try:
+              revs = json.load(sys.stdin)
+          except ValueError:
+              revs = []
+          print(max([r["revision"] for r in revs if r.get("status") == "approved"], default=0))'; }
+          BEFORE=$(latest)
+          if OUT=$(charmcraft upload "${CHARM}"_*.charm --format=json); then
+            REV=$(echo "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])')
+          else
+            echo "Charmhub is still reviewing the upload; waiting up to 40 minutes for the revision"
+            REV=$BEFORE
+            for _ in $(seq 1 80); do
+              sleep 30
+              REV=$(latest)
+              [ "$REV" -gt "$BEFORE" ] && break
+            done
+            [ "$REV" -gt "$BEFORE" ] || { echo "no new approved revision after 40 minutes"; exit 1; }
+          fi
+          charmcraft release "$CHARM" --revision="$REV" --channel="$CHANNEL" --resource="$RESOURCE:$RES_REV"
+          charmcraft status "$CHARM"
+          echo "- ubuntu@24.04 charm revision: ${REV} (${RESOURCE} ${RES_REV}, ${CHANNEL})" >> "$GITHUB_STEP_SUMMARY"
