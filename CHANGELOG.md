@@ -21,6 +21,8 @@ Ubuntu 26.04 LTS:
 - Lab installer: creates no `cos-files` job when the management system already lists PM files (any job), instead of
   looking for MiniSMO's `demo-default` job by name (MiniSMO 0.7.2 replaced it with `minismo-default` for all NFs).
 - The charm now `assumes: juju >= 3.6` (it said 3.4), which the ubuntu@26.04 base needs.
+- Lab installer: no longer looks for an application of the charm's pre-2026-12-16 name or switches it; such an
+  application is switched by hand first (`juju refresh <application> --switch smo-observability-k8s`).
 
 PM that arrives late for an earlier period:
 - `smo_pm_measurement` samples carry their period's end as timestamp: a value that arrives late (a network function
