@@ -12,6 +12,8 @@ Ubuntu 26.04 LTS:
 - Installer deploys the connector with `--base ubuntu@26.04` (`CONNECTOR_BASE`; Charmhub keeps a revision per base in
   each channel).
 - Refreshing a running application from the 24.04-based revisions to this one was not tested.
+- Dashboard 04's measurement graph draws one step per period without point markers: each sample repeats at every
+  query step for 5 minutes (Prometheus' lookback), which showed as a cluster of dots per period.
 - The charm now `assumes: juju >= 3.6` (it said 3.4), which the ubuntu@26.04 base needs.
 
 PM that arrives late for an earlier period:

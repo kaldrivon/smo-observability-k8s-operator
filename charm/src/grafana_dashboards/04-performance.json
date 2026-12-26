@@ -329,7 +329,7 @@
     {
       "type": "timeseries",
       "title": "Measurement: $measurement",
-      "description": "One point per NF, measured object and period, at the period's end (a value that arrived late is shown at its period). The line joins periods; a gap means no value for more than an hour.",
+      "description": "One step per NF, measured object and period: each value covers the period that ends at its time (a value that arrived late is shown at its period). Periods are joined; a gap means no value for more than an hour.",
       "id": 5,
       "datasource": {
         "type": "prometheus",
@@ -358,7 +358,7 @@
           "custom": {
             "lineInterpolation": "stepBefore",
             "spanNulls": 3700000,
-            "showPoints": "always"
+            "showPoints": "never"
           },
           "noValue": "No data"
         },

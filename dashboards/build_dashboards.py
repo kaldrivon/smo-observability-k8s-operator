@@ -441,9 +441,12 @@ def performance() -> D:
             description="Values the producer flagged <suspect>true</suspect> since the connector started.")
     d.panel("timeseries", "Measurement: $measurement", [q('smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}',
                                             "{{nf}} {{object}}")], w=24, h=10,
-            field_extra={"custom": {"lineInterpolation": "stepBefore", "spanNulls": PM_SPAN_MS, "showPoints": "always"}},
-            description="One point per NF, measured object and period, at the period's end (a value that arrived "
-            "late is shown at its period). The line joins periods; a gap means no value for more than an hour.")
+            # no point markers: Prometheus repeats each sample at every query step for 5 minutes after it (its
+            # lookback), so markers showed a cluster of dots per period instead of one value
+            field_extra={"custom": {"lineInterpolation": "stepBefore", "spanNulls": PM_SPAN_MS, "showPoints": "never"}},
+            description="One step per NF, measured object and period: each value covers the period that ends at its "
+            "time (a value that arrived late is shown at its period). Periods are joined; a gap means no value for "
+            "more than an hour.")
     d.panel("table", "Latest values", [inst('last_over_time(smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}[' + PM_LATEST + '])')],
             w=24, h=9, transformations=[{"id": "organize", "options": {"excludeByName": {"Time": True, "__name__": True, "job": True,
                                                                                         "instance": True, "juju_charm": True,
