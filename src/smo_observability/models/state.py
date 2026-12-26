@@ -65,7 +65,7 @@ class PmStore:
     def add(self, samples: list[PmSample], via: str = "") -> int:
         """Store values at their period. A value for a period this series already has is not stored again; it is
         counted in `repeated`: from the same interface (the producer sent it twice) or from another one (file and
-        stream both carry it)."""
+        stream both carry it; files of two different jobs count as two sources, `via` "file:<jobId>")."""
         kept = 0
         now = time.time()
         for s in samples:

@@ -161,7 +161,7 @@ class StateCollector(Collector):
         yield pm
         rep = CounterMetricFamily("smo_pm_values_repeated", "PM values received again for a period the series "
                                   "already had, not stored twice: from the same interface (the producer sent it "
-                                  "again) or from another one (file and stream both carry it)", labels=["source", "kind"])
+                                  "again) or from another one (file and stream both carry it, or two jobs' files)", labels=["source", "kind"])
         for kind in ("same_interface", "other_interface"):
             rep.add_metric([src, kind], rt.pm.repeated.get(kind, 0))
         yield rep

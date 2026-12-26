@@ -508,6 +508,7 @@ class SmoObservabilityCharm(ops.CharmBase):
                 "subscribe": bool(c["pm-subscribe"]),
                 "rewrite_file_hosts": _split(c["pm-rewrite-file-hosts"], ","),
                 "allowed_file_hosts": _split(c["pm-allowed-file-hosts"], ","),
+                "job_ids": _split(c.get("pm-file-jobs", ""), ","),
                 "send_token_to_file_hosts": bool(c.get("pm-send-token-to-file-hosts")),
                 **(
                     {

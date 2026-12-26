@@ -212,6 +212,11 @@ class PmFilesConfig(Strict):
     interval_s: int = Field(300, ge=30, le=86400)
     lookback_s: int = Field(3600, ge=300, le=7 * 86400)
     max_file_bytes: int = Field(20_000_000, ge=10_000, le=200_000_000)
+    job_ids: list[str] = Field(default_factory=list,
+                               description="Read only the files whose FileInfo names one of these jobs (jobId, "
+                                           "TS 28.532 listAvailableFiles and notifyFileReady); files of other jobs, "
+                                           "and files without a jobId, are counted and skipped. Empty: every file. "
+                                           "Use it when several jobs make files with the same values.")
     allowed_file_hosts: list[str] = Field(default_factory=list,
                                           description="Hosts besides the MnSRoot host that fileLocation may point to "
                                                       "(same TLS trust; the token only with "

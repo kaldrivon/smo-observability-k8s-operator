@@ -59,6 +59,7 @@ the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_i
 | `pm_files.lookback_s` | 3600 | Listing window |
 | `pm_files.max_file_bytes` | 20 MB | Also bounds decompression |
 | `pm_files.allowed_file_hosts` [pm-allowed-file-hosts] | [] | Extra hosts `fileLocation` may name (their certificate must verify; no token unless `send_token_to_file_hosts`) |
+| `pm_files.job_ids` [pm-file-jobs, comma-separated] | [] | Read only files whose FileInfo `jobId` is one of these; others and files without a jobId are counted (`smo_pm_files_total{result="other_job"}`) and skipped. For producers where several jobs put the same values into files |
 | `pm_files.send_token_to_file_hosts` [pm-send-token-to-file-hosts] | false | Also send the management system's token to those hosts. The token otherwise only goes to the management system's own addresses |
 | `pm_files.rewrite_file_hosts` [pm-rewrite-file-hosts] | [] | Fetch these hosts' files through the MnSRoot host (NAT, certificate mismatch) |
 | `pm_files.sftp.enabled` [pm-sftp-host set] | false | Read TS 32.435 files (`.xml`, `.xml.gz`) that the system exports to an SFTP directory. Read only: list and read, never write, rename or delete |

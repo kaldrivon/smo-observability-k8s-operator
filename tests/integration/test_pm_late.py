@@ -111,3 +111,28 @@ def test_the_late_window_follows_the_slowest_delivery_interval(runtime_factory):
     narrow = runtime_factory(pm_late_window_s=7200)
     assert narrow.pm.add([sample], via="file") == 0 and narrow.pm.too_late == 1
     assert not any(narrow.pm.queue.values())
+
+
+async def test_only_the_files_of_the_chosen_jobs_are_read(producer, runtime_factory):
+    """pm_files.job_ids: files of other jobs and files without a jobId are counted and skipped, once."""
+    rt = runtime_factory(pm_files={"job_ids": ["minismo-default"]})
+    for name, job in (("d.xml", "minismo-default"), ("o.xml", "cos-files"), ("m.xml", None)):
+        producer.add_file(name, pm_file(B, P, 70))
+        info = {"fileLocation": f"https://smo.test/3GPPManagement/files/{name}"}
+        if job:
+            info["jobId"] = job
+        assert await rt.process_file(info) == (job == "minismo-default")
+        assert not await rt.process_file(info)                      # never looked at again
+    from tests.integration.test_runtime_mock_producer import samples
+    files = {l["result"]: v for l, v in samples(rt, "smo_pm_files_total")}
+    assert files["parsed"] == 1 and files["other_job"] == 2
+    assert rt.pm.repeated == {}
+
+
+async def test_the_same_value_in_two_jobs_files_is_a_repeat_from_another_source(producer, runtime_factory):
+    rt = runtime_factory()
+    for name, job in (("a.xml", "minismo-default"), ("b.xml", "cos-files")):
+        producer.add_file(name, pm_file(B, P, 70))
+        await rt.process_file({"fileLocation": f"https://smo.test/3GPPManagement/files/{name}", "jobId": job})
+    assert rt.pm.repeated == {"other_interface": 1}
+    assert len(drain(rt)[key(B)]) == 1

@@ -518,13 +518,22 @@ class Runtime:
         async with self._file_lock:
             if loc in self.processed_files:
                 return False
+            job = str(info.get("jobId") or "")
+            if self.settings.pm_files.job_ids and job not in self.settings.pm_files.job_ids:
+                self.m.pm_files.labels(src, "other_job").inc()      # pm_files.job_ids: not one of the jobs to read
+                self.processed_files[loc] = time.time()
+                self._save_processed()
+                return False
             try:
                 data = await self._timed(FILE_IF, lambda: self.files.fetch(info))
                 parsed = pm_xml.parse(data)
-                kept = self.pm.add(parsed.samples, via="file")
+                # each producing job counts as its own delivery: the same value in two jobs' files is a repeat from
+                # another source, not the producer sending one file's value twice
+                kept = self.pm.add(parsed.samples, via=f"file:{job}" if job else "file")
                 self.m.pm_files.labels(src, "parsed").inc()
                 self.events.emit("pm.file_processed", source=src, file=loc.rsplit("/", 1)[-1], samples=len(parsed.samples),
-                                 kept=kept, sender=parsed.sender, begin=parsed.begin, end=parsed.end, via=via)
+                                 kept=kept, sender=parsed.sender, begin=parsed.begin, end=parsed.end, via=via,
+                                 job=job or None)
                 ok = True
             except PermissionError as e:
                 self.m.pm_files.labels(src, "skipped_foreign_host").inc()

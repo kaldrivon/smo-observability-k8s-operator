@@ -161,6 +161,8 @@ Nothing is dropped silently. Where a limit applies, a counter, a dashboard tile 
 - Alarm texts over 4,096 characters (object 2,048) end in `[shortened]`; values over 200 characters in the alarm list
   end in `[shortened <hash>]`. Alarm IDs are never shortened in the connector.
 - `measurement-allowlist`, when set, keeps only the measurements named.
+- `pm-file-jobs`, when set, reads only the files of the jobs named: the others count as
+  `smo_pm_files_total{result="other_job"}`.
 
 ## Hardening
 Port 8080 (`/metrics`, `/capabilities`) needs no login inside the cluster: alarm details and the management system's

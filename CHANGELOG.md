@@ -14,6 +14,12 @@ Ubuntu 26.04 LTS:
 - Refreshing a running application from the 24.04-based revisions to this one was not tested.
 - Dashboard 04's measurement graph draws one step per period without point markers: each sample repeats at every
   query step for 5 minutes (Prometheus' lookback), which showed as a cluster of dots per period.
+- New option `pm-file-jobs` (`pm_files.job_ids`): read only the files made by the jobs named (FileInfo `jobId`,
+  TS 28.532); others are counted as `smo_pm_files_total{result="other_job"}`. Files of different jobs count as different
+  sources for `smo_pm_values_repeated` (`other_interface`), so two jobs carrying the same value are not reported as the
+  producer sending it twice.
+- Lab installer: creates no `cos-files` job when the management system already lists PM files (any job), instead of
+  looking for MiniSMO's `demo-default` job by name (MiniSMO 0.7.2 replaced it with `minismo-default` for all NFs).
 - The charm now `assumes: juju >= 3.6` (it said 3.4), which the ubuntu@26.04 base needs.
 
 PM that arrives late for an earlier period:

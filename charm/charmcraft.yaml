@@ -222,6 +222,13 @@ config:
       type: string
       default: ""
       description: Comma-separated extra hosts that fileLocation may name (the producer's certificate must cover them; the token is sent there only with pm-send-token-to-file-hosts).
+    pm-file-jobs:
+      type: string
+      default: ""
+      description: |
+        Comma-separated job IDs (jobId in the management system's file listing and notifyFileReady, TS 28.532).
+        When set, only files made by these jobs are read; others, and files without a jobId, are counted and skipped.
+        Use it when several jobs put the same values into files, for example only "minismo-default". Empty: every file.
     pm-send-token-to-file-hosts:
       type: boolean
       default: false
