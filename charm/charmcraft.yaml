@@ -42,7 +42,7 @@ parts:
 
 assumes:
   - k8s-api
-  - juju >= 3.4
+  - juju >= 3.6                 # the ubuntu@26.04 base needs Juju 3.6 or later
 
 containers:
   connector:

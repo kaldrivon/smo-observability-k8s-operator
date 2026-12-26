@@ -12,6 +12,7 @@ Ubuntu 26.04 LTS:
 - Installer deploys the connector with `--base ubuntu@26.04` (`CONNECTOR_BASE`; Charmhub keeps a revision per base in
   each channel).
 - Refreshing a running application from the 24.04-based revisions to this one was not tested.
+- The charm now `assumes: juju >= 3.6` (it said 3.4), which the ubuntu@26.04 base needs.
 
 PM that arrives late for an earlier period:
 - `smo_pm_measurement` samples carry their period's end as timestamp: a value that arrives late (a network function
