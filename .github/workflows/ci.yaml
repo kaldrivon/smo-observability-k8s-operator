@@ -16,8 +16,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"     # the image's Python (ubuntu@26.04)
       - name: Install
@@ -58,10 +58,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false        # nothing stored on GitHub (storage quota)
       - name: tox -e lint
@@ -80,10 +80,10 @@ jobs:
     env:
       UV_PYTHON: "3.14"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false        # nothing stored on GitHub (storage quota)
       - name: tox -e unit
@@ -96,10 +96,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false        # nothing stored on GitHub (storage quota)
       - name: Connector image dependencies (requirements.lock)
@@ -118,7 +118,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Base image (Docker Hub rate-limits shared runners; same official image from its public mirror)
         run: |
           docker pull ubuntu:26.04 || { docker pull public.ecr.aws/ubuntu/ubuntu:26.04 && docker tag public.ecr.aws/ubuntu/ubuntu:26.04 ubuntu:26.04; }
