@@ -20,6 +20,8 @@ Ubuntu 26.04 LTS:
   producer sending it twice.
 - Lab installer: creates no `cos-files` job when the management system already lists PM files (any job), instead of
   looking for MiniSMO's `demo-default` job by name (MiniSMO 0.7.2 replaced it with `minismo-default` for all NFs).
+- Dashboard 04's Latest values table shows each value's Period start and Period end (the sample's own time, read
+  with `timestamp()` in a subquery, minus the granularity); the Juju application and model columns are hidden.
 - The charm now `assumes: juju >= 3.6` (it said 3.4), which the ubuntu@26.04 base needs.
 - Lab installer: no longer looks for an application of the charm's pre-2026-12-16 name or switches it; such an
   application is switched by hand first (`juju refresh <application> --switch smo-observability-k8s`).

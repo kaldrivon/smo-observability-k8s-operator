@@ -369,7 +369,7 @@
     {
       "type": "table",
       "title": "Latest values",
-      "description": "",
+      "description": "The newest value of each measurement and measured object, with the period it belongs to: Period start is the period end minus the granularity.",
       "id": 6,
       "datasource": {
         "type": "prometheus",
@@ -393,16 +393,92 @@
             "uid": "${prometheusds}"
           },
           "refId": "A"
+        },
+        {
+          "expr": "1000 * last_over_time(timestamp(smo_pm_measurement{source=~\"$source\",nf=~\"$nf\",measurement=~\"$measurement\",object=~\"$object\"})[26h:1m])",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheusds}"
+          },
+          "refId": "B"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "noValue": "No data"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Period start"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Period end"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
       },
       "options": {},
       "transformations": [
+        {
+          "id": "merge"
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "granularity_seconds",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "granularity_ms",
+            "binary": {
+              "left": "granularity_seconds",
+              "operator": "*",
+              "right": "1000"
+            }
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "alias": "Period start",
+            "binary": {
+              "left": "Value #B",
+              "operator": "-",
+              "right": "granularity_ms"
+            }
+          }
+        },
         {
           "id": "organize",
           "options": {
@@ -413,7 +489,24 @@
               "instance": true,
               "juju_charm": true,
               "juju_model_uuid": true,
-              "juju_unit": true
+              "juju_unit": true,
+              "juju_application": true,
+              "juju_model": true,
+              "granularity_ms": true
+            },
+            "indexByName": {
+              "Period start": 0,
+              "Value #B": 1,
+              "granularity_seconds": 2,
+              "nf": 3,
+              "measurement": 4,
+              "object": 5,
+              "source": 6,
+              "Value #A": 7
+            },
+            "renameByName": {
+              "Value #A": "Value",
+              "Value #B": "Period end"
             }
           }
         }

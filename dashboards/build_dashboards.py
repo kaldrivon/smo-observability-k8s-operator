@@ -447,10 +447,32 @@ def performance() -> D:
             description="One step per NF, measured object and period: each value covers the period that ends at its "
             "time (a value that arrived late is shown at its period). Periods are joined; a gap means no value for "
             "more than an hour.")
-    d.panel("table", "Latest values", [inst('last_over_time(smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}[' + PM_LATEST + '])')],
-            w=24, h=9, transformations=[{"id": "organize", "options": {"excludeByName": {"Time": True, "__name__": True, "job": True,
-                                                                                        "instance": True, "juju_charm": True,
-                                                                                        "juju_model_uuid": True, "juju_unit": True}}}])
+    pm_sel = 'smo_pm_measurement{source=~"$source",nf=~"$nf",measurement=~"$measurement",object=~"$object"}'
+    d.panel("table", "Latest values", [
+        inst('last_over_time(' + pm_sel + '[' + PM_LATEST + '])'),
+        # a sample's own time is its period end (also when it arrived late); timestamp() inside the subquery reads it,
+        # last_over_time() of the plain metric would give the query time instead. Step 1m < 5m lookback: no gaps.
+        inst('1000 * last_over_time(timestamp(' + pm_sel + ')[' + PM_LATEST + ':1m])')],
+        w=24, h=9, description="The newest value of each measurement and measured object, with the period it belongs "
+        "to: Period start is the period end minus the granularity.",
+        transformations=[
+            {"id": "merge"},
+            {"id": "convertFieldType", "options": {"conversions": [
+                {"targetField": "granularity_seconds", "destinationType": "number"}], "fields": {}}},
+            {"id": "calculateField", "options": {"mode": "binary", "alias": "granularity_ms", "binary": {
+                "left": "granularity_seconds", "operator": "*", "right": "1000"}}},
+            {"id": "calculateField", "options": {"mode": "binary", "alias": "Period start", "binary": {
+                "left": "Value #B", "operator": "-", "right": "granularity_ms"}}},
+            {"id": "organize", "options": {
+                "excludeByName": {"Time": True, "__name__": True, "job": True, "instance": True, "juju_charm": True,
+                                  "juju_model_uuid": True, "juju_unit": True, "juju_application": True,
+                                  "juju_model": True, "granularity_ms": True},
+                # organize orders and renames by the names before renaming
+                "indexByName": {"Period start": 0, "Value #B": 1, "granularity_seconds": 2, "nf": 3,
+                                "measurement": 4, "object": 5, "source": 6, "Value #A": 7},
+                "renameByName": {"Value #A": "Value", "Value #B": "Period end"}}}],
+        overrides=[{"matcher": {"id": "byName", "options": n}, "properties": [{"id": "unit", "value": "dateTimeAsIso"}]}
+                   for n in ("Period start", "Period end")])
     d.panel("table", "Measurements per network function", [
         inst('time() - max by (nf) (smo_pm_period_end_timestamp_seconds{source=~"$source"})'),
         inst('count by (nf) (last_over_time(smo_pm_measurement{source=~"$source"}[' + PM_LATEST + ']))')],
