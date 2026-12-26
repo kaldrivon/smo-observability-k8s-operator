@@ -191,6 +191,11 @@ class StateCollector(Collector):
                                  "(cumulative; not exported as zero)", labels=["source"])
         unav.add_metric([src], rt.pm.unavailable)
         yield unav
+        filt = GaugeMetricFamily("smo_pm_values_filtered", "Measurement values left out on purpose: not in "
+                                 "measurement-allowlist, or per-object values with pm-per-object off (cumulative)",
+                                 labels=["source"])
+        filt.add_metric([src], rt.pm.filtered)
+        yield filt
 
         # ---- inventory
         info = GaugeMetricFamily("smo_managed_element_info", "Managed elements known from standardized inventory",

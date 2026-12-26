@@ -49,6 +49,7 @@ No metric carries alarm identifiers, notification identifiers, timestamps or fre
 | `smo_pm_series` | gauge | source | PM series currently exported |
 | `smo_pm_series_dropped` | gauge | source | Samples refused because max_pm_series was reached (cumulative) |
 | `smo_pm_suspect_values` | gauge | nf, source | Values flagged suspect by the producer (cumulative since start) |
+| `smo_pm_values_filtered` | gauge | source | Measurement values left out on purpose: not in measurement-allowlist, or per-object values with pm-per-object off (cumulative) |
 | `smo_pm_values_repeated_total` | counter | kind, source | PM values received again for a period the series already had, not stored twice: from the same interface (the producer sent it again) or from another one (file and stream both carry it) |
 | `smo_pm_values_too_late_total` | counter | source | PM values whose period ended longer ago than pm_late_window_s: not exported (Prometheus' out-of-order window would refuse them) |
 | `smo_pm_values_unavailable` | gauge | source | Measurement results the producer left empty (cumulative; not exported as zero) |

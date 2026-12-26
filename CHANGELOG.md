@@ -49,6 +49,8 @@ Dashboards and inventory:
 - Dashboard 20: an offered interface the connector does not collect from (TMF642 while the Fault MnS is the alarm
   interface) stayed "Reachable: NO" after a single failed probe, because nothing set it back. A probe that answers
   now sets it reachable.
+- `smo_pm_values_filtered`: values left out by `measurement-allowlist` or `pm-per-object=false` are counted (they
+  were the only PM values not counted anywhere).
 - Tiles with no value showed nothing: their "No data" / "none configured" text was drawn transparent. Now grey.
 
 Charmhub page:
