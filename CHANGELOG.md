@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.4 — 2026-12-26 (Charmhub revision 39, image resource revision 36)
+## 0.2.4 — 2026-12-26 (Charmhub revision 40 for ubuntu@26.04 and 41 for ubuntu@24.04, image resource revision 37)
 
 Ubuntu 26.04 LTS:
 - Charm and rock base `ubuntu@26.04` (Python 3.14; Juju 3.6 or later). `requirements.lock` carries CPython 3.14 wheel
