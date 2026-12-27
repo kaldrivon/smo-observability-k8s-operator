@@ -30,6 +30,26 @@ class PathsConfig(Strict):
     file_data_reporting_version: Optional[str] = Field(None, pattern=r"^v[0-9]{1,4}$")
 
 
+class MnsRootsConfig(Strict):
+    """A separate MnSRoot for one 3GPP management service, for a system that offers its MnSs at different addresses
+    (another host, port or path). Unset: the service is below `source.mns_root`."""
+
+    fault: Optional[HttpUrl] = Field(None, description="MnSRoot of the Fault Supervision MnS")
+    provisioning: Optional[HttpUrl] = Field(None, description="MnSRoot of the Provisioning MnS (inventory, intents, "
+                                            "the TS 28.111 alarm list)")
+    file_data_reporting: Optional[HttpUrl] = Field(None, description="MnSRoot of the file data reporting MnS")
+
+    @field_validator("fault", "provisioning", "file_data_reporting")
+    @classmethod
+    def _https(cls, v):
+        if v is not None and v.scheme != "https":
+            raise ValueError("management interfaces must use https")
+        return v
+
+
+MNS_KINDS = ("fault", "provisioning", "file_data_reporting")
+
+
 class OAuth2Config(Strict):
     """OAuth 2.0 client credentials grant (RFC 6749 4.4). Replaces token_file / token_env when set."""
 
@@ -67,6 +87,9 @@ class SourceConfig(Strict):
     mns_version: str = Field("v1800", pattern=r"^v[0-9]{3,4}$",
                              description="MnS version path segment (TS 32.158); the producer decides it.")
     paths: PathsConfig = Field(default_factory=PathsConfig)
+    mns_roots: MnsRootsConfig = Field(default_factory=MnsRootsConfig,
+                                      description="Optional MnSRoot per 3GPP service where they are not all below "
+                                      "mns_root.")
     tmf642_base: Optional[HttpUrl] = Field(None, description="TMF642 base, e.g. https://smo:8443/tmf-api/alarm/v4")
     tmf639_base: Optional[HttpUrl] = Field(None, description="TMF639 base, e.g. https://smo:8443/tmf-api/resourceInventoryManagement/v4")
     token_file: Optional[Path] = None
@@ -103,7 +126,13 @@ class SourceConfig(Strict):
 
     @property
     def has_management_system(self) -> bool:
-        return bool(self.mns_root or self.tmf639_base or self.tmf642_base)
+        return bool(self.mns_root or self.tmf639_base or self.tmf642_base
+                    or any(getattr(self.mns_roots, k) for k in MNS_KINDS))
+
+    def mns_root_for(self, kind: str) -> Optional[HttpUrl]:
+        """MnSRoot of one 3GPP service (fault | provisioning | file_data_reporting): its own when given, else
+        mns_root."""
+        return getattr(self.mns_roots, kind) or self.mns_root
 
     @property
     def derived(self) -> set:
@@ -114,7 +143,7 @@ class SourceConfig(Strict):
         """{MnSRoot}/{MnS name}/{MnS version} for kind fault | provisioning | file_data_reporting."""
         name = getattr(self.paths, kind)
         ver = getattr(self.paths, f"{kind}_version") or self.mns_version
-        return f"{str(self.mns_root).rstrip('/')}/{name}/{ver}"
+        return f"{str(self.mns_root_for(kind)).rstrip('/')}/{name}/{ver}"
 
     def token(self) -> Optional[str]:
         if self.token_file:
@@ -470,16 +499,16 @@ class Settings(Strict):
     @model_validator(mode="after")
     def _fault_source(self):
         if not self.source.has_management_system and not self.snmp.enabled:
-            raise ValueError("give source.url, or at least one of source.mns_root, tmf639_base or tmf642_base "
+            raise ValueError("give source.url, or at least one of source.mns_root, mns_roots, tmf639_base or tmf642_base "
                              "(or only snmp.enabled, for SNMP fault notifications alone)")
         if self.fault.enabled and self.fault.interface == "tmf642-alarm-management" and not self.source.tmf642_base:
             raise ValueError("fault.interface tmf642-alarm-management needs source.tmf642_base")
-        if self.fault.enabled and self.fault.interface == "3gpp-fault-mns" and not self.source.mns_root:
-            raise ValueError("fault.interface 3gpp-fault-mns needs source.mns_root (or source.url)")
+        if self.fault.enabled and self.fault.interface == "3gpp-fault-mns" and not self.source.mns_root_for("fault"):
+            raise ValueError("fault.interface 3gpp-fault-mns needs source.mns_root, mns_roots.fault or source.url")
         if self.fault.enabled and self.fault.interface == "3gpp-alarm-list":
-            if not self.source.mns_root or not self.fault.alarm_list_dn:
-                raise ValueError("fault.interface 3gpp-alarm-list needs source.mns_root (or source.url) and "
-                                 "fault.alarm_list_dn")
+            if not self.source.mns_root_for("provisioning") or not self.fault.alarm_list_dn:
+                raise ValueError("fault.interface 3gpp-alarm-list needs source.mns_root, mns_roots.provisioning or "
+                                 "source.url, and fault.alarm_list_dn")
             if self.fault.subscribe:
                 raise ValueError("fault.subscribe is not available with 3gpp-alarm-list (the alarm list is polled)")
         if self.r1.enabled and not self.r1.api_root:

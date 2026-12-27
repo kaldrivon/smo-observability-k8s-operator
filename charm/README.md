@@ -116,6 +116,7 @@ Usually two options are enough: `smo-url` and `credentials-secret`.
 - `juju config smo-observability-k8s` lists all options with descriptions; [CONFIGURATION](https://github.com/kaldrivon/smo-observability-k8s-operator/blob/main/docs/CONFIGURATION.md) maps them to the connector's settings.
 
 - The system publishes an interface somewhere other than the standard location: `mns-root`, `tmf639-base`, `tmf642-base`, `mns-version`, `fault-mns-name`
+- One 3GPP service has an address of its own: `fault-mns-root`, `prov-mns-root`, `file-data-mns-root`
 - Force one alarm standard: `fault-interface` (`auto`, `3gpp-fault-mns`, `3gpp-alarm-list`, `tmf642-alarm-management`)
 - Alarms from a TS 28.111 alarm list (3GPP Release 18 onwards, O-RAN R1): `alarm-list-dn`, e.g. `SubNetwork=1`
 - Measurement files the system exports to an SFTP server: `pm-sftp-host`, `pm-sftp-user`, `pm-sftp-host-key`, `pm-sftp-directory`; key `sftp-password` or `sftp-private-key` in the secret. Read only

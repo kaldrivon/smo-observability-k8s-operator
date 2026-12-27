@@ -16,6 +16,9 @@ Under Juju the charm writes this file from `juju config` options (charm option n
 | `paths.provisioning` | `ProvMnS` | |
 | `paths.file_data_reporting` | `fileDataReportingMnS` | |
 | `paths.*_version` | `mns_version` | Per-service version when they differ |
+| `mns_roots.fault` [fault-mns-root] | `mns_root` | MnSRoot of the Fault Supervision MnS when the system offers it at another address (host, port or path), https only |
+| `mns_roots.provisioning` [prov-mns-root] | `mns_root` | MnSRoot of the Provisioning MnS (inventory, intent reports, TS 28.111 alarm list) at an address of its own |
+| `mns_roots.file_data_reporting` [file-data-mns-root] | `mns_root` | MnSRoot of the file data reporting MnS at an address of its own. PM files may also be fetched from its host |
 | `tmf639_base` [tmf639-base] | — | TMF639 base URL, https only |
 | `tmf642_base` [tmf642-base] | — | TMF642 base URL, https only (alarm source alternative) |
 | `token_file` / `token_env` | — | Static bearer token location (file preferred) |
@@ -29,8 +32,8 @@ Under Juju the charm writes this file from `juju config` options (charm option n
 | `timeout_s` | 10 | Per request |
 | `max_concurrency` | 4 | Parallel requests to the producer |
 
-`url`, or at least one of `mns_root` / `tmf639_base` / `tmf642_base`, is required. Locations given explicitly are
-never dropped. With `oauth2`, tokens are fetched with
+`url`, or at least one of `mns_root` / `mns_roots.*` / `tmf639_base` / `tmf642_base`, is required. Locations given
+explicitly are never dropped. The credentials are sent to every address configured here and to no other. With `oauth2`, tokens are fetched with
 the client credentials grant (RFC 6749 4.4), cached until 30 s before `expires_in`, and refreshed once after a 401.
 
 ## Adapters

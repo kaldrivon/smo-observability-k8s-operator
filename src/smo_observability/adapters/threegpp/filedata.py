@@ -30,14 +30,14 @@ class FileDataReporting:
     def __init__(self, settings: Settings, client: GuardedClient):
         self.s = settings
         self.c = client
-        self.root = httpx.URL(str(settings.source.mns_root))
+        self.root = httpx.URL(str(settings.source.mns_root_for("file_data_reporting")))
         self.base = settings.source.mns_base("file_data_reporting")
         self.subscription_url: Optional[str] = None
 
     @staticmethod
     def write_patterns(settings: Settings) -> list[tuple[str, str]]:
         """The only non-GET requests this adapter may send (registered with the HTTP guard)."""
-        if not settings.pm_files.subscribe or not settings.source.mns_root:
+        if not settings.pm_files.subscribe or not settings.source.mns_root_for("file_data_reporting"):
             return []
         base = re.escape(httpx.URL(settings.source.mns_base("file_data_reporting")).path.rstrip("/") + "/subscriptions")
         return [("POST", base), ("DELETE", base + r"/[^/]+")]

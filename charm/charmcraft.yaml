@@ -102,11 +102,31 @@ config:
       description: |
         The management system's https address, e.g. https://smo.example. This is usually the only address
         needed: the connector looks for the 3GPP and TM Forum interfaces at their standard locations and uses the
-        ones the system offers. The options mns-root, tmf639-base and tmf642-base override single locations.
+        ones the system offers. The options mns-root, tmf639-base and tmf642-base override single locations, and
+        fault-mns-root, prov-mns-root and file-data-mns-root give one 3GPP service an address of its own.
     mns-root:
       type: string
       default: ""
       description: 3GPP MnSRoot (https), e.g. https://smo.example/3GPPManagement
+    fault-mns-root:
+      type: string
+      default: ""
+      description: |
+        Optional. MnSRoot (https) of the Fault Supervision MnS when the system offers it at another address than
+        the other 3GPP services, e.g. https://fm.smo.example:8443/3GPPManagement. Empty: below mns-root (or
+        smo-url).
+    prov-mns-root:
+      type: string
+      default: ""
+      description: |
+        Optional. MnSRoot (https) of the Provisioning MnS (inventory, intent reports, the TS 28.111 alarm list)
+        when it has an address of its own. Empty: below mns-root (or smo-url).
+    file-data-mns-root:
+      type: string
+      default: ""
+      description: |
+        Optional. MnSRoot (https) of the file data reporting MnS (PM files) when it has an address of its own.
+        Empty: below mns-root (or smo-url). PM files may be fetched from this address's host.
     mns-version:
       type: string
       default: v1800
@@ -466,7 +486,16 @@ actions:
       fingerprint:
         type: string
         description: SHA-256 fingerprint to confirm (colons and spaces optional).
+      url:
+        type: string
+        description: |
+          Which of the system's addresses to check, when its interfaces have more than one (e.g. a separate
+          fault-mns-root). Default: the first configured one. Each address keeps its own confirmed certificate.
     additionalProperties: false
   forget-producer-certificate:
-    description: Remove the certificate stored by trust-producer-certificate.
+    description: Remove the certificates stored by trust-producer-certificate (all, or the one of url).
+    params:
+      url:
+        type: string
+        description: Forget only the certificate of this address.
     additionalProperties: false

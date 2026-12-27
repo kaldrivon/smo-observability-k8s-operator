@@ -81,10 +81,10 @@ class Runtime:
         elif fault_cls is AlarmListMnS:
             self.fault = AlarmListMnS(s, self.client)
         else:
-            self.fault = FaultMnS(s, self.client) if s.source.mns_root else None
+            self.fault = FaultMnS(s, self.client) if s.source.mns_root_for("fault") else None
         self.fault_if = fault_cls.INTERFACE
-        self.prov = ProvMnS(s, self.client) if s.source.mns_root else None
-        self.files = FileDataReporting(s, self.client) if s.source.mns_root else None
+        self.prov = ProvMnS(s, self.client) if s.source.mns_root_for("provisioning") else None
+        self.files = FileDataReporting(s, self.client) if s.source.mns_root_for("file_data_reporting") else None
         self.sftp = (SftpFiles(s.pm_files.sftp, s.pm_files.max_file_bytes, s.pm_files.lookback_s)
                      if s.pm_files.sftp.enabled else None)
         self.tmf639 = Tmf639(s, self.client) if s.source.tmf639_base else None

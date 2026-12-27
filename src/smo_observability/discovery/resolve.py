@@ -53,7 +53,10 @@ async def resolve(s: Settings, transport: Optional[httpx.AsyncBaseTransport] = N
     complete = not any(v in ("unreachable", "tls_error") for v in probed)
     drop: dict = {}
     if complete:
-        mns = [st.get("3gpp-fault-mns"), st.get("3gpp-alarm-list"), st.get("3gpp-file-data-reporting-mns")]
+        # only the services found below the filled-in mns_root decide about it; one with its own root does not
+        below = {"fault": "3gpp-fault-mns", "provisioning": "3gpp-alarm-list",
+                 "file_data_reporting": "3gpp-file-data-reporting-mns"}
+        mns = [st.get(cap) for kind, cap in below.items() if not getattr(s.source.mns_roots, kind)]
         mns = [v for v in mns if v and v != "not_configured"]
         if "mns_root" in derived and mns and all(v == "not_offered" for v in mns):
             drop["mns_root"] = None
@@ -62,14 +65,15 @@ async def resolve(s: Settings, transport: Optional[httpx.AsyncBaseTransport] = N
         if "tmf639_base" in derived and st.get("tmf639-resource-inventory") == "not_offered":
             drop["tmf639_base"] = None
         remaining = {f for f in ("mns_root", "tmf639_base", "tmf642_base") if getattr(s.source, f)} - set(drop)
+        remaining |= {k for k in ("fault", "provisioning", "file_data_reporting") if getattr(s.source.mns_roots, k)}
         if not remaining:
             drop = {}                                                   # nothing offered: keep all, report it
     src = s.source.model_copy(update=drop) if drop else s.source
     fault = s.fault
     if s.fault.interface == "auto":
-        if st.get("3gpp-fault-mns") in PRESENT and src.mns_root:
+        if st.get("3gpp-fault-mns") in PRESENT and src.mns_root_for("fault"):
             chosen = "3gpp-fault-mns"
-        elif st.get("3gpp-alarm-list") in PRESENT and src.mns_root and s.fault.alarm_list_dn:
+        elif st.get("3gpp-alarm-list") in PRESENT and src.mns_root_for("provisioning") and s.fault.alarm_list_dn:
             chosen = "3gpp-alarm-list"
         elif st.get("tmf642-alarm-management") in PRESENT and src.tmf642_base:
             chosen = "tmf642-alarm-management"

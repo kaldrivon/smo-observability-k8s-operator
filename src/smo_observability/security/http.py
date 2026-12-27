@@ -46,7 +46,8 @@ def _hostport(url) -> Optional[tuple[str, int]]:
 
 def management_addresses(src: SourceConfig, *extra_urls) -> set[tuple[str, int]]:
     """(host, port) of every configured address of the management system."""
-    urls = [src.url, src.mns_root, src.tmf639_base, src.tmf642_base, *extra_urls]
+    urls = [src.url, src.mns_root, src.tmf639_base, src.tmf642_base,
+            src.mns_roots.fault, src.mns_roots.provisioning, src.mns_roots.file_data_reporting, *extra_urls]
     return {hp for hp in (_hostport(u) for u in urls if u) if hp}
 
 

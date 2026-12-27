@@ -31,7 +31,7 @@ class FaultMnS:
     @staticmethod
     def write_patterns(settings: Settings) -> list[tuple[str, str]]:
         """The only non-GET requests this adapter may send (registered with the HTTP guard)."""
-        if not settings.fault.subscribe or not settings.source.mns_root:
+        if not settings.fault.subscribe or not settings.source.mns_root_for("fault"):
             return []
         import re as _re
         import httpx as _httpx

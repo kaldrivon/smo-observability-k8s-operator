@@ -856,3 +856,75 @@ def test_pm_late_window_rendered_and_checked(tmp_path):
     st = testing.State(containers={container(tmp_path)}, secrets={s}, config={**base, "pm-late-window": "two hours"})
     out = ctx().run(ctx().on.config_changed(), st)
     assert out.unit_status.name == "blocked" and "pm-late-window" in out.unit_status.message
+
+
+def test_mns_roots_rendered_and_checked(tmp_path):
+    """fault-mns-root, prov-mns-root and file-data-mns-root reach the connector as source.mns_roots; https only."""
+    s = secret()
+    base = {"smo-url": "https://smo.example:8770", "credentials-secret": s.id}
+    roots = {
+        "fault-mns-root": "https://fm.example:8443/3GPPManagement",
+        "file-data-mns-root": "https://pm.example/3GPPManagement",
+    }
+    st = testing.State(containers={container(tmp_path)}, secrets={s}, config={**base, **roots})
+    ctx().run(ctx().on.config_changed(), st)
+    cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
+    assert cfg["source"]["mns_roots"] == {
+        "fault": "https://fm.example:8443/3GPPManagement",
+        "file_data_reporting": "https://pm.example/3GPPManagement",
+    }
+    assert cfg["source"]["url"] == "https://smo.example:8770"
+    st = testing.State(
+        containers={container(tmp_path)},
+        secrets={s},
+        config={"credentials-secret": s.id, "prov-mns-root": "http://prov.example/3GPPManagement"},
+    )
+    out = ctx().run(ctx().on.config_changed(), st)
+    assert out.unit_status.name == "blocked" and "prov-mns-root must start with https://" in out.unit_status.message
+
+
+def test_mns_root_alone_is_a_management_system(tmp_path):
+    s = secret()
+    st = testing.State(
+        containers={container(tmp_path)},
+        secrets={s},
+        config={"credentials-secret": s.id, "fault-mns-root": "https://fm.example/3GPPManagement"},
+    )
+    ctx().run(ctx().on.config_changed(), st)
+    cfg = yaml.safe_load((tmp_path / "config.yaml").read_text())
+    assert cfg["source"]["mns_roots"] == {"fault": "https://fm.example/3GPPManagement"} and "url" not in cfg["source"]
+
+
+def test_trust_keeps_one_certificate_per_address(tmp_path):
+    """A second address (fault-mns-root on another host) gets its own confirmed certificate; the first one stays."""
+    import json
+
+    s = secret()
+    con, st = trust_state(tmp_path, s)
+    peer = next(iter(st.relations))
+    old = {"url": "https://fm.example:8443", "sha256": "11", "pem": CA1}  # format before 0.2.5: a single object
+    peer = testing.PeerRelation("smo-peers", id=peer.id, local_app_data={"producer-certificate": json.dumps(old)})
+    st = testing.State(
+        leader=True,
+        containers={con},
+        secrets={s},
+        relations={peer},
+        config={
+            "smo-url": "https://smo.example:8770",
+            "credentials-secret": s.id,
+            "fault-mns-root": "https://fm.example:8443/3GPPManagement",
+        },
+    )
+    c = ctx()
+    out = c.run(c.on.action("trust-producer-certificate", params={"fingerprint": "abcdef"}), st)
+    pins = json.loads(out.get_relation(peer.id).local_app_data["producer-certificate"])
+    assert {p["url"] for p in pins} == {"https://smo.example:8770", "https://fm.example:8443"}
+    pem = (tmp_path / "trusted-ca.pem").read_text()
+    assert "PINNED" in pem and "Q09TLWNh" in pem
+    import pytest
+
+    with pytest.raises(testing.ActionFailed):  # only the system's own addresses
+        c.run(c.on.action("trust-producer-certificate", params={"url": "https://elsewhere.example"}), st)
+    out = c.run(c.on.action("forget-producer-certificate", params={"url": "https://fm.example:8443"}), out)
+    pins = json.loads(out.get_relation(peer.id).local_app_data["producer-certificate"])
+    assert [p["url"] for p in pins] == ["https://smo.example:8770"]

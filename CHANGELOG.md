@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Optional address per 3GPP service, for systems whose northbound services are not all below one MnSRoot: charm
+  options `fault-mns-root`, `prov-mns-root`, `file-data-mns-root` (connector `source.mns_roots.fault`,
+  `.provisioning`, `.file_data_reporting`). Each defaults to `mns-root` / `smo-url`; https only; the credentials go
+  to these addresses too. Discovery probes each service at its own root; a filled-in MnSRoot is dropped only when the
+  services still below it are not offered.
+- `trust-producer-certificate` and `forget-producer-certificate` take an optional `url` (one of the configured
+  addresses) and keep one confirmed certificate per address; a certificate stored by an earlier version is kept. The
+  "certificate not trusted" status names the address when there is more than one.
+
 ## 0.2.4 — 2026-12-26 (Charmhub revision 40 for ubuntu@26.04 and 41 for ubuntu@24.04, image resource revision 37)
 
 Ubuntu 26.04 LTS:

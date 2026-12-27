@@ -64,7 +64,14 @@ PEBBLE_ERRORS = (
 )
 # Addresses inside the cluster are never sent through a proxy (Kubernetes API for the lease, COS, localhost).
 CLUSTER_NO_PROXY = ("localhost", "127.0.0.1", "::1", ".svc", ".cluster.local")
-PIN_KEY = "producer-certificate"  # peer application data: {"url", "sha256", "pem"} (a public certificate)
+PIN_KEY = "producer-certificate"  # peer application data: a list of {"url", "sha256", "pem"} (public certificates)
+# the 3GPP services that may have an address of their own: charm option -> source.mns_roots key
+MNS_ROOT_OPTIONS = {
+    "fault-mns-root": "fault",
+    "prov-mns-root": "provisioning",
+    "file-data-mns-root": "file_data_reporting",
+}
+URL_OPTIONS = ("smo-url", "mns-root", *MNS_ROOT_OPTIONS, "tmf642-base", "tmf639-base")
 
 
 def _duration_s(v: str) -> int:
@@ -259,9 +266,9 @@ class SmoObservabilityCharm(ops.CharmBase):
         c = self.config
         out: list[str] = []
         if c.get("fault-interface") == "3gpp-alarm-list" and not (
-            c.get("alarm-list-dn") and (c.get("mns-root") or url)
+            c.get("alarm-list-dn") and (c.get("prov-mns-root") or c.get("mns-root") or url)
         ):
-            out.append("fault-interface 3gpp-alarm-list needs alarm-list-dn and smo-url or mns-root")
+            out.append("fault-interface 3gpp-alarm-list needs alarm-list-dn and smo-url, mns-root or prov-mns-root")
         elif c.get("fault-interface") == "3gpp-alarm-list" and c.get("fault-subscribe"):
             out.append("fault-subscribe does not apply to 3gpp-alarm-list (the alarm list is polled): turn it off")
         if c.get("alarm-list-dn") and not re.fullmatch(
@@ -291,15 +298,7 @@ class SmoObservabilityCharm(ops.CharmBase):
         out = []
         if not 10 <= int(c.get("metrics-scrape-interval", 60)) <= 300:
             out.append("metrics-scrape-interval is 10 to 300 seconds")
-        for k in (
-            "smo-url",
-            "mns-root",
-            "tmf639-base",
-            "tmf642-base",
-            "callback-base-url",
-            "oauth2-token-url",
-            "r1-api-root",
-        ):
+        for k in (*URL_OPTIONS, "callback-base-url", "oauth2-token-url", "r1-api-root"):
             v = str(c.get(k) or "")
             if v and not v.startswith("https://"):
                 out.append(f"{k} must start with https://")
@@ -310,8 +309,8 @@ class SmoObservabilityCharm(ops.CharmBase):
             out.append("fault-interface is auto, 3gpp-fault-mns, 3gpp-alarm-list or tmf642-alarm-management")
         elif c.get("fault-interface") == "tmf642-alarm-management" and not (c.get("tmf642-base") or url):
             out.append("fault-interface tmf642-alarm-management needs smo-url or tmf642-base")
-        elif c.get("fault-interface") == "3gpp-fault-mns" and not (c.get("mns-root") or url):
-            out.append("fault-interface 3gpp-fault-mns needs smo-url or mns-root")
+        elif c.get("fault-interface") == "3gpp-fault-mns" and not (c.get("fault-mns-root") or c.get("mns-root") or url):
+            out.append("fault-interface 3gpp-fault-mns needs smo-url, mns-root or fault-mns-root")
         if c.get("oauth2-token-url") and not c.get("oauth2-client-id"):
             out.append("oauth2-token-url needs oauth2-client-id")
         if c.get("oauth2-auth-method") not in ("client_secret_basic", "client_secret_post"):
@@ -326,7 +325,7 @@ class SmoObservabilityCharm(ops.CharmBase):
 
     def _has_management_system(self) -> bool:
         c = self.config
-        return bool(c.get("smo-url") or c.get("mns-root") or c.get("tmf639-base") or c.get("tmf642-base"))
+        return any(c.get(k) for k in URL_OPTIONS)
 
     def _credentials(self) -> tuple[dict | None, str | None]:
         sid = self.config.get("credentials-secret")
@@ -361,20 +360,20 @@ class SmoObservabilityCharm(ops.CharmBase):
         chain = "\n".join(str(c) for c in ([cert.certificate] + list(cert.chain or [])))
         return chain, str(key)
 
-    def _pinned(self) -> dict | None:
+    def _pins(self) -> list[dict]:
+        """Certificates confirmed with trust-producer-certificate, one per address (a single one before 0.2.5)."""
         rel = self.model.get_relation(PEER)
         raw = rel.data[self.app].get(PIN_KEY) if rel else None
         try:
-            return json.loads(raw) if raw else None
+            v = json.loads(raw) if raw else []
         except ValueError:
-            return None
+            return []
+        return [p for p in ([v] if isinstance(v, dict) else v) if isinstance(p, dict)]
 
     def _trusted_pem(self) -> str:
-        """trusted-ca config plus a certificate confirmed with trust-producer-certificate."""
+        """trusted-ca config plus the certificates confirmed with trust-producer-certificate."""
         parts = [str(self.config.get("trusted-ca") or "").strip()]
-        pin = self._pinned()
-        if pin and pin.get("pem"):
-            parts.append(str(pin["pem"]).strip())
+        parts += [str(p["pem"]).strip() for p in self._pins() if p.get("pem")]
         return "\n".join(p for p in parts if p)
 
     def _stream_secret(self) -> str | None:
@@ -428,13 +427,16 @@ class SmoObservabilityCharm(ops.CharmBase):
         self._act_show_stream_target(event)
         event.log("the old stream target no longer works; change reportingCtrl.streamTarget of the PerfMetricJob")
 
-    def _producer_url(self) -> str | None:
-        for k in ("smo-url", "mns-root", "tmf642-base", "tmf639-base"):
+    def _producer_urls(self) -> list[str]:
+        """The distinct https addresses (scheme and host:port) of the management system, smo-url first."""
+        out: list[str] = []
+        for k in (*URL_OPTIONS, "r1-api-root"):
             v = str(self.config.get(k) or "")
             if v.startswith("https://"):
-                u = urlsplit(v)
-                return f"https://{u.netloc}"
-        return None
+                origin = f"https://{urlsplit(v).netloc}"
+                if origin not in out:
+                    out.append(origin)
+        return out
 
     def _snmp_config(self) -> dict:
         c = self.config
@@ -486,6 +488,9 @@ class SmoObservabilityCharm(ops.CharmBase):
             source["mns_root"] = str(c["mns-root"])
         if c.get("tmf639-base"):
             source["tmf639_base"] = str(c["tmf639-base"])
+        roots = {key: str(c[opt]) for opt, key in MNS_ROOT_OPTIONS.items() if c.get(opt)}
+        if roots:
+            source["mns_roots"] = roots
         if self._trusted_pem():
             source["ca_file"] = f"{CONF_DIR}/trusted-ca.pem"
         cfg = {
@@ -851,15 +856,20 @@ class SmoObservabilityCharm(ops.CharmBase):
         hosts_ok = {host(ifs[k]) for k in ok if k not in NOT_HTTPS} - {None}
         cert_bad = [k for k, v in ifs.items() if v.get("status") == "tls_error" and host(v) not in hosts_ok]
         if cert_bad:
+            # with several addresses, name the one to check (the action's default is the first one)
+            bad_host = host(ifs[cert_bad[0]])
+            which = f" with url=https://{bad_host}" if bad_host and len(self._producer_urls()) > 1 else ""
             if self._trusted_pem():
                 out.append(
                     ops.BlockedStatus(
                         "certificate changed or no longer trusted: compare the fingerprint, "
-                        "then run the trust-producer-certificate action"
+                        f"then run the trust-producer-certificate action{which}"
                     )
                 )
             else:
-                out.append(ops.BlockedStatus("certificate not trusted: run the trust-producer-certificate action"))
+                out.append(
+                    ops.BlockedStatus(f"certificate not trusted: run the trust-producer-certificate action{which}")
+                )
         if bad and not ok:
             out.append(
                 ops.BlockedStatus("management system not reachable: run the check-connectivity action for the reason")
@@ -1031,7 +1041,12 @@ class SmoObservabilityCharm(ops.CharmBase):
             if caps:
                 status = ifs.get(iface, {}).get("status", "not_configured")
                 results[key] = "True" if status in ("supported", "listening") else f"False ({status})"
-            elif src.get(option):
+            elif src.get(option) or (
+                option == "mns_root"
+                and src.get("mns_roots", {}).get(
+                    {"fault-mns": "fault", "file-data-reporting": "file_data_reporting"}.get(key, "provisioning")
+                )
+            ):
                 results[key] = "True (configured, not checked yet)"
             elif src.get("url"):
                 results[key] = "found from smo-url (not checked yet)"
@@ -1115,10 +1130,19 @@ class SmoObservabilityCharm(ops.CharmBase):
         passing its SHA-256 fingerprint, which the operator compares with the one the system itself shows."""
         if not self._need_workload(event):
             return
-        url = self._producer_url()
-        if not url:
+        urls = self._producer_urls()
+        if not urls:
             event.fail("set smo-url first")
             return
+        asked = str(event.params.get("url") or "").strip()
+        if asked:
+            u = urlsplit(asked)
+            url = f"https://{u.netloc}" if u.scheme == "https" and u.netloc else ""
+            if url not in urls:
+                event.fail(f"url is one of the management system's configured addresses: {', '.join(urls)}")
+                return
+        else:
+            url = urls[0]
         info = self._fetch_certificate(url)
         if info.get("error"):
             event.fail(f"could not read the certificate of {url}: {info['error']}")
@@ -1137,11 +1161,14 @@ class SmoObservabilityCharm(ops.CharmBase):
         }
         if info.get("warning"):
             results["warning"] = info["warning"]
+        if len(urls) > 1:
+            results["other-addresses"] = ", ".join(u for u in urls if u != url) + " (check each with url=...)"
         if not want:
             results["next-step"] = (
                 "Compare sha256-fingerprint with the one the management system shows. If they are "
                 f"the same, run: juju run {self.app.name}/leader trust-producer-certificate "
-                "fingerprint=<sha256-fingerprint>"
+                + (f"url={url} " if len(urls) > 1 else "")
+                + "fingerprint=<sha256-fingerprint>"
             )
             event.set_results(results)
             return
@@ -1152,9 +1179,9 @@ class SmoObservabilityCharm(ops.CharmBase):
         if not self.unit.is_leader() or rel is None:
             event.fail(f"run this on the leader unit: juju run {self.app.name}/leader trust-producer-certificate ...")
             return
-        rel.data[self.app][PIN_KEY] = json.dumps(
-            {"url": url, "sha256": trust["sha256_fingerprint"], "pem": info["pem"]}
-        )
+        pins = [p for p in self._pins() if p.get("url") != url]  # one per address: a new one replaces the old
+        pins.append({"url": url, "sha256": trust["sha256_fingerprint"], "pem": info["pem"]})
+        rel.data[self.app][PIN_KEY] = json.dumps(pins)
         self._reconcile()
         results["result"] = "trusted; the connector restarts with it"
         event.set_results(results)
@@ -1164,15 +1191,28 @@ class SmoObservabilityCharm(ops.CharmBase):
         if not self.unit.is_leader() or rel is None:
             event.fail(f"run this on the leader unit: juju run {self.app.name}/leader forget-producer-certificate")
             return
-        pin = self._pinned()
-        rel.data[self.app].pop(PIN_KEY, None)
+        asked = str(event.params.get("url") or "").strip()
+        origin = f"https://{urlsplit(asked).netloc}" if asked else ""
+        pins = self._pins()
+        gone = [p for p in pins if not origin or p.get("url") == origin]
+        keep = [p for p in pins if p not in gone]
+        if keep:
+            rel.data[self.app][PIN_KEY] = json.dumps(keep)
+        else:
+            rel.data[self.app].pop(PIN_KEY, None)
         if self.container.can_connect() and not self._trusted_pem():
             try:
                 self.container.remove_path(f"{CONF_DIR}/trusted-ca.pem")
             except ops.pebble.PathError:
                 pass
         self._reconcile()
-        event.set_results({"result": f"forgot {pin['sha256']}" if pin else "no confirmed certificate was stored"})
+        event.set_results(
+            {
+                "result": "forgot " + ", ".join(f"{p.get('url')} {p.get('sha256')}" for p in gone)
+                if gone
+                else "no confirmed certificate was stored" + (f" for {origin}" if origin else "")
+            }
+        )
 
     def _act_diagnostic_report(self, event: ops.ActionEvent) -> None:
         cfg = self.render(False, bool(self._tls()[0]))  # paths only, never secret values
