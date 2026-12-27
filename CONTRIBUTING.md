@@ -57,6 +57,10 @@ python3 tools/check_docs.py
 promtool check rules alert-rules/smo-observability.rules && promtool test rules alert-rules/tests/rules_test.yml
 ```
 
+The probable cause names (3GPP TS 28.111 Annex B) in `src/smo_observability/models/probable_causes_annex_b.py` are
+generated from 3GPP's public OpenAPI definition, never edited by hand:
+`python3 tools/gen_probable_causes.py TS28111_FaultNrm.yaml` (SA5 MnS repository, tag `Tag_Rel18_SA113`).
+
 ## Proposing changes
 
 Open an issue for anything larger than a fix, branch from `main`, one logical change per commit with an imperative

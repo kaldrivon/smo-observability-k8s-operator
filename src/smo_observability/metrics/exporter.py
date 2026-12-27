@@ -16,6 +16,7 @@ from prometheus_client.registry import Collector
 
 from .. import __version__
 from ..models.alarm import SEVERITIES, display_name
+from ..models.probable_cause import cause_label
 
 if TYPE_CHECKING:
     from ..runtime import Runtime
@@ -299,7 +300,8 @@ class StateCollector(Collector):
         if not limit:
             return
         info = GaugeMetricFamily("smo_alarm_active_raised_timestamp_seconds", "One active alarm (labels describe it; "
-                                 "value: raise time, 0 when not known). At most cardinality.max_alarm_series",
+                                 "value: raise time, 0 when not known; probable_cause: the TS 28.111 Annex B name, "
+                                 "INDETERMINATE for none, other causes unchanged). At most cardinality.max_alarm_series",
                                  labels=["source", "sources", "alarm_id", "nf", "nf_name", "object", "severity",
                                          "specific_problem", "probable_cause", "alarm_type", "ack_state"])
         dropped = GaugeMetricFamily("smo_alarm_active_not_listed", "Active alarms left out of "
@@ -331,7 +333,7 @@ class StateCollector(Collector):
             return v[:170] + " [shortened " + hashlib.sha256(v.encode()).hexdigest()[:12] + "]"
         for a, srcs in rows[:limit]:
             info.add_metric([system, ", ".join(sorted(set(srcs))), cut(a.alarm_id), cut(a.nf), cut(nf_name(a.nf)),
-                             cut(a.object_instance), a.severity, cut(a.specific_problem), cut(a.probable_cause),
+                             cut(a.object_instance), a.severity, cut(a.specific_problem), cut(cause_label(a.probable_cause)),
                              cut(a.alarm_type), cut(a.ack_state)],
                             a.raised.timestamp() if a.raised else 0)
         if any(st.active or st.last_sync for st in stores):

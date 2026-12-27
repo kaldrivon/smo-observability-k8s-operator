@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Callable, Iterable, Optional
 
 from ..models.alarm import Alarm, parse_time
+from ..models.probable_cause import NO_CAUSE, cause_key
 
 Listener = Callable[[str, Alarm, str], None]      # (lifecycle event, alarm, reason)
 
@@ -37,9 +38,11 @@ def repeated_ids(alarms: Iterable[Alarm]) -> dict[str, int]:
 def fault_key(a: Alarm) -> Optional[tuple]:
     """What identifies one fault (ITU-T X.733 / 3GPP TS 28.111: object, alarm type, probable cause, specific
     problem). None when the alarm carries too little to tell (no object, or neither cause nor problem)."""
-    if not a.object_instance or not (a.probable_cause or a.specific_problem):
+    cause = cause_key(a.probable_cause)
+    if not a.object_instance or (cause == NO_CAUSE and not a.specific_problem):
         return None
-    return (a.object_instance, a.alarm_type, a.probable_cause, a.specific_problem)
+    # one cause in any spelling (Annex B name, X.733 camelCase, British or American) is one cause
+    return (a.object_instance, a.alarm_type, cause, a.specific_problem)
 
 
 class _ActiveAlarms(dict):

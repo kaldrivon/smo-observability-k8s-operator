@@ -10,6 +10,12 @@
 - `trust-producer-certificate` and `forget-producer-certificate` take an optional `url` (one of the configured
   addresses) and keep one confirmed certificate per address; a certificate stored by an earlier version is kept. The
   "certificate not trusted" status names the address when there is more than one.
+- probableCause in one form: the `probable_cause` label of `smo_alarm_active_raised_timestamp_seconds` (the Probable
+  cause column of dashboard 02) is the 3GPP TS 28.111 Annex B name (`THRESHOLD_CROSSED`) whichever spelling an
+  interface sends (X.733 / TMF642 camelCase, British or American), `INDETERMINATE` for none or `unspecified`, other
+  causes and integers unchanged. The "same fault, several IDs" check compares causes in that form. Names generated
+  by `tools/gen_probable_causes.py` from 3GPP's TS28111_FaultNrm.yaml (Tag_Rel18_SA113). Events keep the text as
+  received. (For MiniSMO 0.7.3, whose 3GPP interfaces send the Annex B names.)
 
 ## 0.2.4 — 2026-12-26 (Charmhub revision 40 for ubuntu@26.04 and 41 for ubuntu@24.04, image resource revision 37)
 
